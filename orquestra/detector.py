@@ -31,6 +31,9 @@ DOMINIOS = [
     ("apps.apple.com", "App Store"),
 ]
 URL = re.compile(r"https?://[^\s)\]>\"'`]+")
+LINK_MARKDOWN = re.compile(r"(?<!!)\[([^\]\[]{1,60})\]\((https?://[^)\s]+)\)")
+HOSTS_IGNORADOS = ("github.com", "img.shields.io", "shields.io", "badge.fury.io", "codecov.io", "localhost", "127.0.0.1",
+                   "example.com")
 ARQUIVOS_COM_LINKS = ["README.md", "CLAUDE.md", "AGENTS.md", "GEMINI.md", "CONTRIBUTING.md"]
 LIMITE_LEITURA = 200_000
 
@@ -57,6 +60,23 @@ def _rotulo(url):
     return None
 
 
+def _host(url):
+    return re.sub(r"^https?://", "", url).split("/")[0].split(":")[0].lower()
+
+
+def _links_nomeados_do_readme(pasta):
+    links = []
+    for texto, url in LINK_MARKDOWN.findall(_ler(pasta / "README.md")):
+        host = _host(url)
+        rotulo = re.sub(r"[*_`]", "", texto).strip()
+        if not rotulo or any(host == h or host.endswith("." + h) for h in HOSTS_IGNORADOS):
+            continue
+        if re.search(r"\.(png|jpe?g|gif|svg|webp)(\?|$)", url, re.IGNORECASE):
+            continue
+        links.append({"rotulo": rotulo, "url": url})
+    return links
+
+
 def _links_da_pasta(pasta):
     textos = [_ler(pasta / nome) for nome in ARQUIVOS_COM_LINKS]
     docs = pasta / "docs"
@@ -69,30 +89,43 @@ def _links_da_pasta(pasta):
             rotulo = _rotulo(url)
             if rotulo:
                 links.append({"rotulo": rotulo, "url": url})
-    return links
+    return _links_nomeados_do_readme(pasta) + links
+
+
+def _limpar_markdown(texto):
+    texto = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", texto)
+    return re.sub(r"[*_`]{1,3}", "", texto).strip()
+
+
+def _cortar(texto, limite=320):
+    if len(texto) <= limite:
+        return texto
+    corte = texto[:limite]
+    return corte[: corte.rfind(". ") + 1] if ". " in corte else corte.rsplit(" ", 1)[0] + "…"
 
 
 def _notas_do_readme(pasta):
-    texto = _ler(pasta / "README.md")
-    paragrafo = []
-    for linha in texto.splitlines():
+    paragrafos, atual = [], []
+    for linha in _ler(pasta / "README.md").splitlines() + [""]:
         limpa = linha.strip()
-        if not limpa:
-            if paragrafo:
-                break
+        if limpa and not limpa.startswith(("#", "<", "```", "---", "|")):
+            atual.append(limpa)
             continue
-        if limpa.startswith(("#", "<", "![", "[![", ">", "|", "```", "---", "- [", "* [")):
-            if paragrafo:
-                break
+        if atual:
+            paragrafos.append(" ".join(atual))
+            atual = []
+    for paragrafo in paragrafos:
+        if paragrafo.startswith(">"):
+            texto = _limpar_markdown(re.sub(r"^>\s*", "", paragrafo.replace(" > ", " ")))
+            if len(texto) >= 30:
+                return _cortar(texto)
+    for paragrafo in paragrafos:
+        if paragrafo.startswith(("![", "[![", "- ", "* ", "1. ", ">")) or len(re.findall(r"\]\(", paragrafo)) >= 3:
             continue
-        paragrafo.append(limpa)
-    resumo = " ".join(paragrafo)
-    resumo = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", resumo)
-    resumo = re.sub(r"[*_`]{1,3}", "", resumo).strip()
-    if len(resumo) > 320:
-        corte = resumo[:320]
-        resumo = corte[: corte.rfind(". ") + 1] if ". " in corte else corte.rsplit(" ", 1)[0] + "…"
-    return resumo
+        texto = _limpar_markdown(paragrafo)
+        if len(texto) >= 30:
+            return _cortar(texto)
+    return ""
 
 
 def _ferramentas(pasta):
