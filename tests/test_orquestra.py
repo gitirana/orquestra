@@ -1,0 +1,188 @@
+import json
+import os
+import sys
+import tempfile
+import textwrap
+import time
+import unittest
+from pathlib import Path
+
+DADOS = tempfile.mkdtemp()
+os.environ["ORQUESTRA_DADOS"] = DADOS
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from orquestra import armazenamento, execucoes, github, rotas, tarefas
+
+FLUXO = textwrap.dedent('''
+    FERRAMENTAS = "Read"
+    EXECUTORES = {
+        "agy": {"comando": ["agy", "-p"], "stdin": True},
+        "haiku": {"comando": ["claude", "-p", "--model", "haiku", "--allowedTools", FERRAMENTAS], "stdin": True},
+        "opus-interativo": {"comando": ["claude", "--model", "opus"], "interativo": True},
+    }
+''')
+
+ROTAS = {
+    "acoes": {
+        "spec": {"descricao": "Spec", "argumentos": ["spec"], "etapas": [
+            {"tipo": "ia", "prompt": {"texto": "x"}, "executores": ["agy", "haiku"]},
+            {"tipo": "manual", "texto": "responda"}]},
+        "tarefa": {"descricao": "Tarefa", "argumentos": ["issue", "tipo", "descricao"], "etapas": [
+            {"tipo": "ia", "prompt": {"texto": "y"}, "executores": ["opus-interativo"]}]},
+        "subissues": {"descricao": "Sub", "argumentos": ["spec"], "etapas": [
+            {"tipo": "confirmar", "texto": "ok?"}]},
+        "entregar": {"descricao": "E", "argumentos": ["issue"], "encadeia": [["spec", "{issue}"], ["confirmar", "?"]]},
+    }
+}
+
+
+def criar_projeto(quebra="\n"):
+    raiz = Path(tempfile.mkdtemp())
+    (raiz / "scripts" / "ia").mkdir(parents=True)
+    (raiz / "scripts" / "ia" / "fluxo.py").write_text(FLUXO, encoding="utf-8")
+    texto = json.dumps(ROTAS, indent=2, ensure_ascii=False) + "\n"
+    (raiz / "scripts" / "ia" / "rotas.json").write_bytes(texto.replace("\n", quebra).encode("utf-8"))
+    (raiz / ".ai" / "logs").mkdir(parents=True)
+    (raiz / ".ai" / "logs" / "fluxo.jsonl").write_text(
+        '{"acao": "spec", "executor": "agy", "status": "pulado"}\n{"acao": "spec", "executor": "haiku", "status": "ok"}\n',
+        encoding="utf-8")
+    return armazenamento.salvar_projeto({"nome": "teste", "caminho": str(raiz), "rotas": "scripts/ia/rotas.json"})
+
+
+def agente_falso(codigo):
+    return {"comando_edicao": [sys.executable, "-c", codigo], "comando_leitura": [sys.executable, "-c", codigo],
+            "args_modelo": [], "modelos": ["padrão"], "formato": "texto", "fallback": []}
+
+
+def esperar(resumo, limite=10):
+    fim = time.time() + limite
+    while time.time() < fim:
+        dados = execucoes.detalhe(resumo["id"])
+        if dados["status"] != "rodando":
+            return dados
+        time.sleep(0.05)
+    raise AssertionError("execução não terminou")
+
+
+class TesteRotas(unittest.TestCase):
+    def test_le_executores_do_fluxo(self):
+        projeto = criar_projeto()
+        nomes = {e["nome"]: e for e in rotas.executores(projeto)}
+        self.assertEqual(set(nomes), {"agy", "haiku", "opus-interativo"})
+        self.assertEqual(nomes["haiku"]["modelo"], "haiku")
+        self.assertTrue(nomes["opus-interativo"]["interativo"])
+
+    def test_fases_indicam_terminal_e_ultima_execucao(self):
+        dados = rotas.fases(criar_projeto())
+        fases = {f["nome"]: f for f in dados["fases"]}
+        self.assertFalse(fases["spec"]["terminal"])
+        self.assertTrue(fases["tarefa"]["terminal"])
+        self.assertTrue(fases["subissues"]["terminal"])
+        self.assertTrue(fases["entregar"]["terminal"])
+        self.assertEqual(fases["spec"]["ultima"]["executor"], "haiku")
+        self.assertIn({"executor": "agy", "status": "pulado", "total": 1}, dados["uso"])
+
+    def test_definir_executores_preserva_quebra_de_linha(self):
+        projeto = criar_projeto("\r\n")
+        rotas.definir_executores(projeto, "spec", 0, ["haiku", "agy"])
+        bruto = rotas.arquivo_rotas(projeto).read_bytes()
+        self.assertIn(b"\r\n", bruto)
+        self.assertNotIn(b"\r\r\n", bruto)
+        self.assertEqual(rotas.ler(projeto)["acoes"]["spec"]["etapas"][0]["executores"], ["haiku", "agy"])
+
+    def test_definir_executores_rejeita_desconhecido_e_etapa_sem_ia(self):
+        projeto = criar_projeto()
+        with self.assertRaises(ValueError):
+            rotas.definir_executores(projeto, "spec", 0, ["gpt-9"])
+        with self.assertRaises(ValueError):
+            rotas.definir_executores(projeto, "spec", 1, ["agy"])
+
+    def test_comando_acao_bloqueia_metacaracteres_no_terminal(self):
+        projeto = criar_projeto()
+        with self.assertRaises(ValueError):
+            rotas.comando_acao(projeto, "tarefa", ["65", "feat", "a&calc"], False)
+        comando, terminal = rotas.comando_acao(projeto, "spec", ["003"], True)
+        self.assertFalse(terminal)
+        self.assertEqual(comando[-2:], ["003", "--simular"])
+
+    def test_importar_nao_sobrescreve(self):
+        origem = criar_projeto()
+        destino = armazenamento.salvar_projeto({"nome": "novo", "caminho": tempfile.mkdtemp()})
+        primeiro = rotas.importar(destino, origem)
+        self.assertEqual(sorted(primeiro["copiados"]), ["scripts/ia/fluxo.py", "scripts/ia/rotas.json"])
+        self.assertEqual(rotas.importar(destino, origem)["copiados"], [])
+
+
+class TesteExecucoes(unittest.TestCase):
+    def setUp(self):
+        armazenamento.salvar_agentes({
+            "cota": agente_falso("import sys; sys.stdin.read(); print('Error: usage limit reached'); sys.exit(1)"),
+            "eco": agente_falso("import sys; print('recebi', len(sys.stdin.read()))"),
+            "quebra": agente_falso("import sys; sys.stdin.read(); print('erro de verdade'); sys.exit(2)"),
+        })
+        self.projeto = armazenamento.salvar_projeto({"nome": "x", "caminho": tempfile.mkdtemp()})
+
+    def test_fallback_por_cota(self):
+        resumo = execucoes.iniciar_agente(self.projeto, "t", {"numero": 1}, [("cota", "padrão"), ("eco", "padrão")], "abc", "edicao")
+        final = esperar(resumo)
+        self.assertEqual(final["status"], "ok")
+        self.assertEqual(final["agente"], "eco:padrão")
+        self.assertEqual([t["status"] for t in final["tentativas"]], ["pulado", "ok"])
+        self.assertIn("recebi 3", final["linhas"])
+
+    def test_erro_real_nao_passa_para_o_proximo(self):
+        final = esperar(execucoes.iniciar_agente(self.projeto, "t", {}, [("quebra", "padrão"), ("eco", "padrão")], "a", "edicao"))
+        self.assertEqual(final["status"], "erro")
+        self.assertEqual(len(final["tentativas"]), 1)
+
+    def test_executavel_ausente_e_pulado(self):
+        armazenamento.salvar_agentes({"sumido": agente_falso("") | {"comando_edicao": ["nao-existe-123"]},
+                                      "eco": agente_falso("import sys; print(sys.stdin.read())")})
+        final = esperar(execucoes.iniciar_agente(self.projeto, "t", {}, [("sumido", "padrão"), ("eco", "padrão")], "oi", "edicao"))
+        self.assertEqual(final["status"], "ok")
+        self.assertEqual(final["tentativas"][0]["status"], "pulado")
+
+    def test_cadeia_nunca_usa_opus_como_reserva(self):
+        armazenamento.salvar_agentes({"a": agente_falso("") | {"fallback": ["b:opus", "b:haiku"]},
+                                      "b": agente_falso("") | {"modelos": ["haiku", "opus"]}})
+        self.assertEqual(execucoes.montar_cadeia("a", None, True), [("a", "padrão"), ("b", "haiku")])
+
+    def test_monta_comando_com_modelo(self):
+        agente = armazenamento.AGENTES_PADRAO["codex"]
+        self.assertEqual(execucoes.montar_comando(agente, "gpt-5", "leitura"),
+                         ["codex", "exec", "-m", "gpt-5", "--sandbox", "read-only", "-"])
+        self.assertEqual(execucoes.montar_comando(agente, "padrão", "edicao"), ["codex", "exec", "--full-auto", "-"])
+
+    def test_interpreta_stream_do_claude(self):
+        falsa = execucoes.Execucao(self.projeto, "t", {}, "agente")
+        texto = execucoes._interpretar(falsa, json.dumps({"type": "assistant", "message": {"content": [
+            {"type": "text", "text": "Olá"}, {"type": "tool_use", "name": "Bash", "input": {"command": "gh pr diff 3"}}]}}), "claude-stream")
+        self.assertEqual(texto, "Olá\n⚙ Bash gh pr diff 3")
+        execucoes._interpretar(falsa, json.dumps({"type": "result", "subtype": "success", "total_cost_usd": 0.01,
+                                                  "usage": {"input_tokens": 10, "output_tokens": 5, "cache_read_input_tokens": 100}}), "claude-stream")
+        self.assertEqual((falsa.uso["entrada"], falsa.uso["saida"], falsa.uso["cache_lido"]), (10, 5, 100))
+
+
+class TesteGithubETarefas(unittest.TestCase):
+    def test_resumo_de_checks(self):
+        self.assertEqual(github._checks([{"conclusion": "SUCCESS"}, {"status": "IN_PROGRESS"}]), "pendente")
+        self.assertEqual(github._checks([{"conclusion": "SUCCESS"}, {"conclusion": "FAILURE"}]), "falhou")
+        self.assertEqual(github._checks([{"state": "SUCCESS"}]), "ok")
+        self.assertEqual(github._checks([]), "sem checks")
+
+    def test_issue_do_pr(self):
+        self.assertEqual(github._issue_do_pr({"title": "[auth][T005 #65]: x", "headRefName": "002-auth"}), 65)
+        self.assertEqual(github._issue_do_pr({"title": "x", "headRefName": "feat/71-login"}), 71)
+        self.assertIsNone(github._issue_do_pr({"title": "x", "headRefName": "002-auth"}))
+
+    def test_prompt_com_extra(self):
+        texto, modo = tarefas.montar_prompt("pr-revisar", {"numero": 9, "titulo": "{t}"}, "foque em testes")
+        self.assertIn("PR #9 ({t})", texto)
+        self.assertTrue(texto.endswith("foque em testes"))
+        self.assertEqual(modo, "leitura")
+        with self.assertRaises(ValueError):
+            tarefas.montar_prompt("livre", {}, " ")
+
+
+if __name__ == "__main__":
+    unittest.main()

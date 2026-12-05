@@ -1,0 +1,169 @@
+import ast
+import json
+import re
+import shutil
+import sys
+from collections import Counter
+from pathlib import Path
+
+ARGUMENTO_SEGURO = re.compile(r'^[^&|<>^%"\r\n]*$')
+
+
+def _raiz(projeto):
+    return Path(projeto["caminho"]).expanduser()
+
+
+def arquivo_rotas(projeto):
+    relativo = projeto.get("rotas") or ""
+    return _raiz(projeto) / relativo if relativo else None
+
+
+def _arquivo_fluxo(projeto):
+    return arquivo_rotas(projeto).with_name("fluxo.py")
+
+
+def ler(projeto):
+    arquivo = arquivo_rotas(projeto)
+    if not arquivo or not arquivo.is_file():
+        return None
+    return json.loads(arquivo.read_text(encoding="utf-8"))
+
+
+def executores(projeto):
+    arquivo = _arquivo_fluxo(projeto)
+    if not arquivo.is_file():
+        return []
+    for no in ast.parse(arquivo.read_text(encoding="utf-8")).body:
+        alvos = [a.id for a in getattr(no, "targets", []) if isinstance(a, ast.Name)]
+        if "EXECUTORES" in alvos and isinstance(no.value, ast.Dict):
+            return [_descrever(chave.value, valor) for chave, valor in zip(no.value.keys, no.value.values)
+                    if isinstance(chave, ast.Constant)]
+    return []
+
+
+def _descrever(nome, valor):
+    campos = {}
+    if isinstance(valor, ast.Dict):
+        campos = {k.value: v for k, v in zip(valor.keys, valor.values) if isinstance(k, ast.Constant)}
+    partes = [p.value if isinstance(p, ast.Constant) else None for p in getattr(campos.get("comando"), "elts", [])]
+    modelo = None
+    if "--model" in partes and partes.index("--model") + 1 < len(partes):
+        modelo = partes[partes.index("--model") + 1]
+    interativo = isinstance(campos.get("interativo"), ast.Constant) and bool(campos["interativo"].value)
+    return {"nome": nome, "cli": partes[0] if partes else None, "modelo": modelo, "interativo": interativo}
+
+
+def _abre_terminal(rotas, nome, interativos, visitados=frozenset()):
+    if nome in visitados or nome not in rotas["acoes"]:
+        return False
+    acao = rotas["acoes"][nome]
+    if "encadeia" in acao:
+        return any(p[0] == "confirmar" or _abre_terminal(rotas, p[0], interativos, visitados | {nome})
+                   for p in acao["encadeia"])
+    return any(e["tipo"] == "confirmar" or (e["tipo"] == "ia" and set(e.get("executores", [])) & interativos)
+               for e in acao.get("etapas", []))
+
+
+def eventos(projeto):
+    log = _raiz(projeto) / ".ai" / "logs" / "fluxo.jsonl"
+    if not log.is_file():
+        return []
+    resultado = []
+    for linha in log.read_text(encoding="utf-8", errors="replace").splitlines()[-3000:]:
+        try:
+            resultado.append(json.loads(linha))
+        except json.JSONDecodeError:
+            continue
+    return resultado
+
+
+def _texto_etapa(etapa):
+    return etapa.get("texto") or " ".join(etapa.get("comando", [])) or etapa.get("verifica", "")
+
+
+def fases(projeto):
+    rotas = ler(projeto)
+    if rotas is None:
+        return {"existe": False, "fases": [], "executores": [], "uso": []}
+    disponiveis = executores(projeto)
+    interativos = {e["nome"] for e in disponiveis if e["interativo"]}
+    historico = eventos(projeto)
+    ultima = {e.get("acao"): e for e in historico}
+    lista = []
+    for nome, acao in rotas["acoes"].items():
+        lista.append({
+            "nome": nome,
+            "descricao": acao.get("descricao", ""),
+            "argumentos": acao.get("argumentos", []),
+            "etapas": [{"indice": i, "tipo": e["tipo"], "executores": e.get("executores", []), "texto": _texto_etapa(e)}
+                       for i, e in enumerate(acao.get("etapas", []))],
+            "encadeia": [p[0] for p in acao.get("encadeia", [])],
+            "terminal": bool(_abre_terminal(rotas, nome, interativos)),
+            "ultima": ultima.get(nome),
+        })
+    contagem = Counter((str(e.get("executor")), str(e.get("status"))) for e in historico)
+    uso = [{"executor": ex, "status": st, "total": n} for (ex, st), n in sorted(contagem.items())]
+    return {"existe": True, "fases": lista, "executores": disponiveis, "uso": uso}
+
+
+def definir_executores(projeto, acao, indice, nomes):
+    rotas = ler(projeto)
+    if rotas is None:
+        raise ValueError("Projeto sem rotas.json")
+    nomes = [n for n in nomes if n]
+    if not nomes:
+        raise ValueError("A etapa precisa de pelo menos um executor")
+    validos = {e["nome"] for e in executores(projeto)}
+    desconhecidos = [n for n in nomes if validos and n not in validos]
+    if desconhecidos:
+        raise ValueError(f"Executor desconhecido no fluxo.py: {', '.join(desconhecidos)}")
+    try:
+        etapa = rotas["acoes"][acao]["etapas"][int(indice)]
+    except (KeyError, IndexError, ValueError):
+        raise ValueError("Etapa não encontrada")
+    if etapa["tipo"] != "ia":
+        raise ValueError("Só etapas de IA têm executores")
+    etapa["executores"] = nomes
+    arquivo = arquivo_rotas(projeto)
+    quebra = "\r\n" if b"\r\n" in arquivo.read_bytes() else "\n"
+    texto = json.dumps(rotas, indent=2, ensure_ascii=False) + "\n"
+    with arquivo.open("w", encoding="utf-8", newline="") as saida:
+        saida.write(texto.replace("\n", quebra))
+    return fases(projeto)
+
+
+def comando_acao(projeto, acao, argumentos, simular):
+    rotas = ler(projeto)
+    if rotas is None or acao not in rotas["acoes"]:
+        raise ValueError("Ação desconhecida")
+    argumentos = [str(a).strip() for a in argumentos if str(a).strip()]
+    esperados = rotas["acoes"][acao].get("argumentos", [])
+    if len(argumentos) < len(esperados):
+        raise ValueError("Preencha: " + ", ".join(esperados))
+    interativos = {e["nome"] for e in executores(projeto) if e["interativo"]}
+    terminal = not simular and _abre_terminal(rotas, acao, interativos)
+    if terminal and not all(ARGUMENTO_SEGURO.match(a) for a in argumentos):
+        raise ValueError('Argumentos não podem conter & | < > ^ % ou aspas')
+    comando = [sys.executable, str(_arquivo_fluxo(projeto)), acao, *argumentos]
+    if simular:
+        comando.append("--simular")
+    return comando, bool(terminal)
+
+
+def importar(destino, origem):
+    relativo = Path(origem.get("rotas") or "scripts/ia/rotas.json")
+    pasta_origem = _raiz(origem) / relativo.parent
+    if not pasta_origem.is_dir():
+        raise ValueError("O projeto de origem não tem workflow")
+    copiados = []
+    arquivos = [a for a in pasta_origem.rglob("*") if a.is_file() and "__pycache__" not in a.parts]
+    pares = [(a, _raiz(destino) / relativo.parent / a.relative_to(pasta_origem)) for a in arquivos]
+    atalho = _raiz(origem) / "ia.cmd"
+    if atalho.is_file():
+        pares.append((atalho, _raiz(destino) / "ia.cmd"))
+    for fonte, alvo in pares:
+        if not alvo.exists():
+            alvo.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(fonte, alvo)
+            copiados.append(alvo.relative_to(_raiz(destino)).as_posix())
+    return {"copiados": copiados, "rotas": relativo.as_posix()}
