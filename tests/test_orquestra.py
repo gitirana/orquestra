@@ -1,16 +1,13 @@
 import json
-import os
-import sys
 import tempfile
 import textwrap
 import unittest
-from unittest import mock
 from pathlib import Path
+from unittest import mock
 
-os.environ.setdefault("ORQUESTRA_DADOS", tempfile.mkdtemp())
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import apoio
 
-from orquestra import armazenamento, cerebro, gh, github, progresso, rotas, tarefas, triagem
+from orquestra import cerebro, gh, github, progresso, projetos, rotas, tarefas, triagem
 
 FLUXO = textwrap.dedent('''
     FERRAMENTAS = "Read"
@@ -45,7 +42,7 @@ def criar_projeto(quebra="\n"):
     (raiz / ".ai" / "logs" / "fluxo.jsonl").write_text(
         '{"acao": "spec", "executor": "agy", "status": "pulado"}\n{"acao": "spec", "executor": "haiku", "status": "ok"}\n',
         encoding="utf-8")
-    return armazenamento.salvar_projeto({"nome": "teste", "caminho": str(raiz), "rotas": "scripts/ia/rotas.json"})
+    return projetos.salvar({"nome": "teste", "caminho": str(raiz), "rotas": "scripts/ia/rotas.json"})
 
 
 class TesteRotas(unittest.TestCase):
@@ -91,7 +88,7 @@ class TesteRotas(unittest.TestCase):
 
     def test_importar_nao_sobrescreve(self):
         origem = criar_projeto()
-        destino = armazenamento.salvar_projeto({"nome": "novo", "caminho": tempfile.mkdtemp()})
+        destino = projetos.salvar({"nome": "novo", "caminho": tempfile.mkdtemp()})
         primeiro = rotas.importar(destino, origem)
         self.assertEqual(sorted(primeiro["copiados"]), ["scripts/ia/fluxo.py", "scripts/ia/rotas.json"])
         self.assertEqual(rotas.importar(destino, origem)["copiados"], [])
@@ -134,17 +131,6 @@ class TesteGithubETarefas(unittest.TestCase):
         self.assertEqual(modo, "leitura")
         with self.assertRaises(ValueError):
             tarefas.montar_prompt("livre", {}, " ")
-
-
-class TesteProjetos(unittest.TestCase):
-    def test_nao_cadastra_a_mesma_pasta_ou_repositorio_duas_vezes(self):
-        pasta = tempfile.mkdtemp()
-        primeiro = armazenamento.salvar_projeto({"nome": "a", "caminho": pasta, "repositorio": "dono/repo-unico"})
-        with self.assertRaises(ValueError):
-            armazenamento.salvar_projeto({"nome": "b", "caminho": pasta + "/"})
-        with self.assertRaises(ValueError):
-            armazenamento.salvar_projeto({"nome": "c", "caminho": tempfile.mkdtemp(), "repositorio": "Dono/Repo-Unico"})
-        self.assertEqual(armazenamento.salvar_projeto({**primeiro, "nome": "a2"})["nome"], "a2")
 
 
 class TesteCerebro(unittest.TestCase):

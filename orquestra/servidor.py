@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import armazenamento, cerebro, detector, execucoes, gh, github, processos, progresso, rotas, tarefas
+from . import agentes, cerebro, detector, execucoes, gh, github, processos, progresso, projetos, rotas, seletor_pasta, tarefas
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 TOKEN = secrets.token_urlsafe(24)
@@ -29,7 +29,7 @@ def rota(metodo, padrao):
 
 
 def _projeto(identificador):
-    projeto = armazenamento.projeto(identificador)
+    projeto = projetos.obter(identificador)
     if not projeto:
         raise ErroHttp(404, "Projeto não encontrado")
     return projeto
@@ -37,17 +37,17 @@ def _projeto(identificador):
 
 @rota("GET", "/api/estado")
 def estado(corpo, consulta):
-    return {"projetos": armazenamento.projetos(), "agentes": armazenamento.agentes(), "tarefas": tarefas.TAREFAS}
+    return {"projetos": projetos.listar(), "agentes": agentes.listar(), "tarefas": tarefas.TAREFAS}
 
 
 @rota("POST", "/api/projetos")
 def salvar_projeto(corpo, consulta):
-    return armazenamento.salvar_projeto(corpo)
+    return projetos.salvar(corpo)
 
 
 @rota("DELETE", "/api/projetos/(\\w+)")
 def remover_projeto(corpo, consulta, identificador):
-    armazenamento.remover_projeto(identificador)
+    projetos.remover(identificador)
     return {"ok": True}
 
 
@@ -58,7 +58,7 @@ def detectar(corpo, consulta):
 
 @rota("GET", "/api/escolher-pasta")
 def escolher_pasta(corpo, consulta):
-    return armazenamento.escolher_pasta(consulta.get("inicial", [""])[0])
+    return seletor_pasta.escolher(consulta.get("inicial", [""])[0])
 
 
 @rota("GET", "/api/projetos/(\\w+)/fluxo")
@@ -112,7 +112,7 @@ def alterar_progresso(corpo, consulta, identificador):
 def importar(corpo, consulta, identificador):
     destino = _projeto(identificador)
     resultado = rotas.importar(destino, _projeto(corpo["origem"]))
-    armazenamento.salvar_projeto({**destino, "rotas": resultado["rotas"]})
+    projetos.salvar({**destino, "rotas": resultado["rotas"]})
     return resultado
 
 
@@ -181,12 +181,12 @@ def uso(corpo, consulta):
 
 @rota("PUT", "/api/agentes")
 def salvar_agentes(corpo, consulta):
-    return armazenamento.salvar_agentes(corpo)
+    return agentes.salvar(corpo)
 
 
 @rota("DELETE", "/api/agentes")
 def restaurar_agentes(corpo, consulta):
-    return armazenamento.salvar_agentes(armazenamento.AGENTES_PADRAO)
+    return agentes.restaurar()
 
 
 class Manipulador(BaseHTTPRequestHandler):

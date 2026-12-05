@@ -6,7 +6,7 @@ from unittest import mock
 
 from apoio import agente_falso, esperar, esperar_linha
 
-from orquestra import armazenamento, execucoes
+from orquestra import agentes, execucoes, projetos
 from orquestra.execucoes import estatisticas, executor, interpretador, modelo
 
 LE_PROMPT = "import sys; sys.stdin.read(); "
@@ -18,13 +18,13 @@ def concluir(resumo):
 
 class TesteCadeiaDeAgentes(unittest.TestCase):
     def setUp(self):
-        armazenamento.salvar_agentes({
+        agentes.salvar({
             "cota": agente_falso(LE_PROMPT + "print('Error: usage limit reached'); sys.exit(1)"),
             "eco": agente_falso("import sys; print('recebi', len(sys.stdin.read()))"),
             "quebra": agente_falso(LE_PROMPT + "print('erro de verdade'); sys.exit(2)"),
             "lento": agente_falso(LE_PROMPT + "import time; print('começou', flush=True); time.sleep(30)"),
         })
-        self.projeto = armazenamento.salvar_projeto({"nome": "x", "caminho": tempfile.mkdtemp()})
+        self.projeto = projetos.salvar({"nome": "x", "caminho": tempfile.mkdtemp()})
 
     def iniciar(self, *cadeia, prompt="abc"):
         return execucoes.iniciar_agente(self.projeto, "t", {"numero": 1}, [(n, "padrão") for n in cadeia], prompt, "edicao")
@@ -42,7 +42,7 @@ class TesteCadeiaDeAgentes(unittest.TestCase):
         self.assertEqual(len(final["tentativas"]), 1)
 
     def test_executavel_ausente_e_pulado(self):
-        armazenamento.salvar_agentes({"sumido": agente_falso("") | {"comando_edicao": ["nao-existe-123"]},
+        agentes.salvar({"sumido": agente_falso("") | {"comando_edicao": ["nao-existe-123"]},
                                       "eco": agente_falso("import sys; print(sys.stdin.read())")})
         final = concluir(self.iniciar("sumido", "eco", prompt="oi"))
         self.assertEqual(final["status"], "ok")
@@ -75,7 +75,7 @@ class TesteCadeiaDeAgentes(unittest.TestCase):
 
 class TesteComandoDoFluxo(unittest.TestCase):
     def setUp(self):
-        self.projeto = armazenamento.salvar_projeto({"nome": "fluxo", "caminho": tempfile.mkdtemp()})
+        self.projeto = projetos.salvar({"nome": "fluxo", "caminho": tempfile.mkdtemp()})
 
     def test_comando_com_sucesso(self):
         final = concluir(execucoes.iniciar_comando(self.projeto, "t", [sys.executable, "-c", "print('feito')"]))
@@ -90,7 +90,7 @@ class TesteComandoDoFluxo(unittest.TestCase):
 
 class TesteMontagem(unittest.TestCase):
     def test_cadeia_nunca_usa_opus_como_reserva(self):
-        armazenamento.salvar_agentes({"a": agente_falso("") | {"fallback": ["b:opus", "b:haiku"]},
+        agentes.salvar({"a": agente_falso("") | {"fallback": ["b:opus", "b:haiku"]},
                                       "b": agente_falso("") | {"modelos": ["haiku", "opus"]}})
         self.assertEqual(execucoes.montar_cadeia("a", None, True), [("a", "padrão"), ("b", "haiku")])
         self.assertEqual(execucoes.montar_cadeia("a", "x", False), [("a", "x")])
@@ -100,7 +100,7 @@ class TesteMontagem(unittest.TestCase):
             execucoes.montar_cadeia("fantasma", None, True)
 
     def test_monta_comando_com_modelo(self):
-        agente = armazenamento.AGENTES_PADRAO["codex"]
+        agente = agentes.AGENTES_PADRAO["codex"]
         self.assertEqual(execucoes.montar_comando(agente, "gpt-5", "leitura"),
                          ["codex", "exec", "-m", "gpt-5", "--sandbox", "read-only", "-"])
         self.assertEqual(execucoes.montar_comando(agente, "padrão", "edicao"), ["codex", "exec", "--full-auto", "-"])

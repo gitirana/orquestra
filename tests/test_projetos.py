@@ -1,0 +1,106 @@
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import apoio
+
+from orquestra import agentes, armazenamento, projetos, seletor_pasta
+
+
+class TesteProjetos(unittest.TestCase):
+    def test_nao_cadastra_a_mesma_pasta_ou_repositorio_duas_vezes(self):
+        pasta = tempfile.mkdtemp()
+        primeiro = projetos.salvar({"nome": "a", "caminho": pasta, "repositorio": "dono/repo-unico"})
+        with self.assertRaises(ValueError):
+            projetos.salvar({"nome": "b", "caminho": pasta + "/"})
+        with self.assertRaises(ValueError):
+            projetos.salvar({"nome": "c", "caminho": tempfile.mkdtemp(), "repositorio": "Dono/Repo-Unico"})
+        self.assertEqual(projetos.salvar({**primeiro, "nome": "a2"})["nome"], "a2")
+
+    def test_normaliza_os_campos(self):
+        projeto = projetos.normalizar({
+            "nome": " App ", "caminho": " /x ", "repositorio": "https://github.com/dono/app/",
+            "projeto_github": {"dono": " dono ", "numero": 4},
+            "links": [{"url": " https://a.dev "}, {"rotulo": "vazio", "url": " "}],
+            "ferramentas": [" Flutter ", ""], "notas": None,
+        })
+        self.assertEqual((projeto["nome"], projeto["caminho"], projeto["repositorio"]), ("App", "/x", "dono/app"))
+        self.assertEqual(projeto["projeto_github"], {"dono": "dono", "numero": "4"})
+        self.assertEqual(projeto["links"], [{"rotulo": "https://a.dev", "url": "https://a.dev"}])
+        self.assertEqual(projeto["ferramentas"], ["Flutter"])
+        self.assertEqual(projeto["notas"], "")
+        self.assertEqual(len(projeto["id"]), 8)
+        self.assertIsNone(projetos.normalizar({"nome": "a", "caminho": "b", "projeto_github": {"dono": "x"}})["projeto_github"])
+
+    def test_nome_e_pasta_sao_obrigatorios(self):
+        with self.assertRaises(ValueError):
+            projetos.normalizar({"nome": " ", "caminho": "/x"})
+
+    def test_obter_e_remover(self):
+        projeto = projetos.salvar({"nome": "remover", "caminho": tempfile.mkdtemp()})
+        self.assertEqual(projetos.obter(projeto["id"]), projeto)
+        projetos.remover(projeto["id"])
+        self.assertIsNone(projetos.obter(projeto["id"]))
+
+
+class TesteAgentes(unittest.TestCase):
+    def test_valida_campos_obrigatorios(self):
+        with self.assertRaises(ValueError):
+            agentes.salvar({})
+        with self.assertRaisesRegex(ValueError, "modelos"):
+            agentes.salvar({"x": {"comando_edicao": ["a"], "comando_leitura": ["a"], "modelos": []}})
+
+    def test_restaurar_volta_ao_padrao(self):
+        agentes.salvar({"eco": apoio.agente_falso("")})
+        self.assertEqual(agentes.restaurar(), agentes.AGENTES_PADRAO)
+        self.assertEqual(agentes.listar(), agentes.AGENTES_PADRAO)
+
+
+class TesteArmazenamento(unittest.TestCase):
+    def test_pasta_segue_a_variavel_de_ambiente(self):
+        outra = tempfile.mkdtemp()
+        with mock.patch.dict(os.environ, {armazenamento.VARIAVEL_PASTA: outra}):
+            armazenamento.gravar_json("sub/dados.json", {"a": 1})
+            self.assertEqual(armazenamento.ler_json("sub/dados.json", None), {"a": 1})
+            self.assertEqual(armazenamento.ler_json("faltando.json", []), [])
+            self.assertFalse((Path(outra) / "sub" / "dados.json.tmp").exists())
+
+    def test_arquivo_do_projeto_rejeita_caminhos(self):
+        self.assertEqual(armazenamento.arquivo_do_projeto("cerebro", "ab12"), "cerebro/ab12.json")
+        with self.assertRaises(ValueError):
+            armazenamento.arquivo_do_projeto("cerebro", "../fora")
+
+
+class TesteSeletorDePasta(unittest.TestCase):
+    def test_recursos_existem(self):
+        for arquivo in (seletor_pasta.SCRIPT_WINDOWS, seletor_pasta.CODIGO_WINDOWS, seletor_pasta.SCRIPT_TK):
+            self.assertTrue(arquivo.is_file(), arquivo)
+
+    @unittest.skipIf(os.name == "nt", "o comando com Tk só é usado fora do Windows")
+    def test_usa_o_script_tk_fora_do_windows(self):
+        comando, ambiente = seletor_pasta._comando("/inicio")
+        self.assertEqual(comando, [sys.executable, str(seletor_pasta.SCRIPT_TK), "/inicio"])
+        self.assertIsNone(ambiente)
+
+    def test_pasta_inicial_cai_para_a_do_ultimo_projeto(self):
+        pai = Path(tempfile.mkdtemp())
+        (pai / "proj").mkdir()
+        projetos.salvar({"nome": "ultimo", "caminho": str(pai / "proj")})
+        self.assertEqual(seletor_pasta._pasta_inicial("/nao/existe"), str(pai))
+        self.assertEqual(seletor_pasta._pasta_inicial(str(pai)), str(pai))
+
+    def test_saida_do_seletor(self):
+        resposta = mock.Mock(returncode=0, stdout=str(Path("/escolhida")) + "\n", stderr="")
+        with mock.patch.object(seletor_pasta.subprocess, "run", return_value=resposta):
+            self.assertEqual(seletor_pasta.escolher("/"), {"caminho": str(Path("/escolhida"))})
+        falha = mock.Mock(returncode=1, stdout="", stderr="linha 1\nsem display")
+        with mock.patch.object(seletor_pasta.subprocess, "run", return_value=falha):
+            with self.assertRaisesRegex(ValueError, "sem display"):
+                seletor_pasta.escolher("/")
+
+
+if __name__ == "__main__":
+    unittest.main()

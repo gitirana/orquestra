@@ -2,7 +2,7 @@ import re
 import time
 from collections import deque
 
-from .. import armazenamento, processos
+from .. import agentes, processos
 from . import historico
 from .cadeia import montar_comando
 from .interpretador import interpretar
@@ -52,7 +52,7 @@ def _executar(execucao, agente, comando, prompt):
 
 
 def _percorrer_cadeia(execucao, cadeia, prompt, modo):
-    configuracao = armazenamento.agentes()
+    configuracao = agentes.listar()
     for nome, modelo in cadeia:
         if execucao.cancelada:
             return RODANDO

@@ -6,11 +6,11 @@ LIMITE_REGISTROS = 2000
 
 
 def _arquivo_historico():
-    return armazenamento.PASTA / "execucoes.jsonl"
+    return armazenamento.caminho("execucoes.jsonl")
 
 
 def _arquivo_log(identificador):
-    return armazenamento.PASTA / "logs" / f"{identificador}.log"
+    return armazenamento.caminho("logs") / f"{identificador}.log"
 
 
 def gravar(execucao):
