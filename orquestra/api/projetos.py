@@ -1,14 +1,15 @@
-from .. import agentes, cerebro, detector, progresso, projetos, resumos, seletor_pasta, tarefas
+from .. import agentes, cerebro, detector, notas, progresso, projetos, resumos, seletor_pasta, tarefas
 
 
 def registrar(roteador):
     @roteador.rota("GET", "/api/estado")
     def estado(requisicao):
-        return {"projetos": projetos.listar(), "agentes": agentes.listar(), "tarefas": tarefas.TAREFAS}
+        return {"projetos": [notas.com_secoes(p) for p in projetos.listar()], "agentes": agentes.listar(),
+                "tarefas": tarefas.TAREFAS, "modelo_notas": notas.modelo()}
 
     @roteador.rota("POST", "/api/projetos")
     def salvar(requisicao):
-        return projetos.salvar(requisicao.corpo)
+        return notas.com_secoes(projetos.salvar(requisicao.corpo))
 
     @roteador.rota("DELETE", r"/api/projetos/(\w+)")
     def remover(requisicao, identificador):

@@ -81,7 +81,8 @@ function htmlProjeto(projeto) {
       <div id="links">${(p.links.length ? p.links : [undefined]).map((l) => linhaLink(l)).join("")}</div>
       <div><button type="button" class="mini" data-acao="adicionar-linha">+ link</button></div>
       <label>Ferramentas (separadas por vírgula)<input name="ferramentas" value="${esc(p.ferramentas.join(", "))}" placeholder="Claude Code, Antigravity CLI, Codex CLI, Figma, Spec Kit"></label>
-      <label>Notas<textarea name="notas" rows="2">${esc(p.notas)}</textarea></label>
+      <label>Notas <span class="dica">Use <code>## Título</code> para separar seções. #12, PR #8, exec:id, links e <code>\`caminho/arquivo\`</code> viram referências.</span><textarea name="notas" rows="8">${esc(p.notas)}</textarea></label>
+      <div><button type="button" class="mini" data-acao="notas-padrao">Inserir seções padrão</button></div>
     </fieldset>
     ${rodapeDialogo("Salvar", { esquerda: remover, atributos: `id="salvar-projeto" ${projeto ? "" : "disabled"}` })}`;
 }
@@ -215,11 +216,20 @@ async function removerProjeto() {
   await carregarEstado();
 }
 
+function inserirSecoesPadrao(campo) {
+  const existentes = new Set(campo.value.split("\n").filter((l) => l.startsWith("## ")).map((l) => l.trim()));
+  const faltando = estado.modelo_notas.split("\n").filter((l) => l.startsWith("## ") && !existentes.has(l.trim()));
+  if (!faltando.length) return aviso("As seções padrão já estão nas notas");
+  campo.value = [campo.value.trimEnd(), ...faltando.map((titulo) => `${titulo}\n`)].filter(Boolean).join("\n\n");
+  campo.focus();
+}
+
 export const ACOES_PROJETO = {
   "novo-projeto": () => dialogoProjeto(null),
   "editar-projeto": () => dialogoProjeto(projetoAtual()),
   detectar,
   "escolher-pasta": (d, botao) => escolherPasta(botao),
+  "notas-padrao": () => inserirSecoesPadrao($("#formulario").elements.notas),
   "adicionar-linha": () => $("#links").insertAdjacentHTML("beforeend", linhaLink()),
   "remover-linha": (d, alvo) => alvo.closest(".par").remove(),
   "remover-projeto": removerProjeto,
