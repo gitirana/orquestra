@@ -12,6 +12,8 @@ const estado = {
   carregando: false,
   filtroIssues: { busca: "", rotulo: "", responsavel: "", situacao: "", agrupar: "status" },
   cerebro: null,
+  alvoFluxo: "",
+  progresso: {},
   filtroCerebro: { tipo: "", situacao: "aberto", busca: "" },
 };
 
@@ -43,7 +45,7 @@ async function api(caminho, opcoes = {}) {
     body: opcoes.corpo === undefined ? undefined : JSON.stringify(opcoes.corpo),
   });
   const dados = await resposta.json().catch(() => ({}));
-  if (!resposta.ok) throw new Error(dados.erro || resposta.statusText);
+  if (!resposta.ok) throw Object.assign(new Error(dados.erro || resposta.statusText), { status: resposta.status });
   return dados;
 }
 
@@ -107,6 +109,8 @@ function selecionar(id) {
   estado.aberta = null;
   estado.filtroIssues = { ...FILTRO_PADRAO };
   estado.cerebro = null;
+  estado.alvoFluxo = "";
+  estado.progresso = {};
   estado.filtroCerebro = { tipo: "", situacao: "aberto", busca: "" };
   renderLateral();
   renderProjeto();
@@ -139,6 +143,7 @@ async function carregarAba(forcar = false) {
   if (estado.aba === "visao" && (!estado.github || forcar)) {
     pedidos.push(api(`/api/projetos/${id}/github${forcar ? "?forcar=1" : ""}`).then((g) => (estado.github = g)));
   }
+  if (estado.aba === "fluxo") pedidos.push(api(`/api/projetos/${id}/progresso?alvo=${encodeURIComponent(estado.alvoFluxo)}`).then((p) => (estado.progresso = p)));
   if (estado.aba === "cerebro") pedidos.push(api(`/api/projetos/${id}/cerebro`).then((c) => (estado.cerebro = c)));
   let uso = null;
   if (estado.aba === "uso") pedidos.push(api(`/api/uso?projeto=${id}`).then((u) => (uso = u)));
@@ -468,23 +473,83 @@ function renderFluxo() {
     return;
   }
   const ultima = (u) => (u ? `último: ${esc(u.executor)} · ${esc(u.status)} · ${esc((u.quando || "").replace("T", " "))}` : "ainda não rodou");
+  const temRegras = f.fases.some((fase) => fase.depende.length || fase.criterios.length || fase.aprovacao);
   $("#conteudo").innerHTML = `
     <div class="barra"><span>A ordem da cadeia é a ordem de tentativa; o próximo só roda quando o anterior fica sem cota. As mudanças vão direto para o rotas.json e valem também para o <code>ia</code> no terminal.</span><button class="mini" data-acao="recarregar-fluxo">Recarregar</button></div>
+    <div class="alvo-fluxo">
+      <label>Acompanhar etapas de<input id="alvo-fluxo" placeholder="nº da issue ou outro alvo" value="${esc(estado.alvoFluxo)}"></label>
+      <button class="mini" data-acao="acompanhar-alvo">Ver</button>
+      <span class="dica">${temRegras ? "Dependências, critérios e aprovações são guardados por alvo. Etapas sem argumento valem para o projeto todo." : "Use “Regras” numa etapa para definir dependências, critérios de conclusão e aprovação."}</span>
+    </div>
     ${f.fases
       .map((fase) => `
       <article class="fase-cartao">
-        <div><h3>${esc(fase.nome)}</h3><p>${esc(fase.descricao)}</p><div class="ultima">${ultima(fase.ultima)}</div></div>
+        <div><h3>${esc(fase.nome)}</h3><p>${esc(fase.descricao)}</p><div class="ultima">${ultima(fase.ultima)}</div>${htmlRegras(fase)}</div>
         <div class="etapas">
           ${fase.etapas.map((e) => htmlEtapa(fase, e)).join("")}
           ${fase.encadeia.length ? `<div class="etapa-outra"><span class="tipo">encadeia</span><span>${fase.encadeia.map(esc).join(" → ")}</span></div>` : ""}
         </div>
         <div class="rodar">
-          ${fase.argumentos.map((a) => `<input placeholder="${esc(a)}" data-argumento="${esc(fase.nome)}">`).join("")}
+          ${fase.argumentos.map((a, i) => `<input placeholder="${esc(a)}" data-argumento="${esc(fase.nome)}" value="${i === 0 && /issue|alvo|numero|número/i.test(a) ? esc(estado.alvoFluxo) : ""}">`).join("")}
           <button class="mini" data-acao="rodar-acao" data-fase="${esc(fase.nome)}" data-simular="1">Simular</button>
-          <button class="mini primario" data-acao="rodar-acao" data-fase="${esc(fase.nome)}">${fase.terminal ? "Abrir no terminal" : "Rodar"}</button>
+          <button class="mini primario ${estado.progresso[fase.nome]?.status === "bloqueada" ? "bloqueado" : ""}" data-acao="rodar-acao" data-fase="${esc(fase.nome)}" ${estado.progresso[fase.nome]?.pendentes.length ? `title="Depende de ${esc(estado.progresso[fase.nome].pendentes.join(", "))}"` : ""}>${fase.terminal ? "Abrir no terminal" : "Rodar"}</button>
         </div>
       </article>`)
       .join("")}`;
+}
+
+const STATUS_ETAPA = { pendente: ["pendente", ""], bloqueada: ["bloqueada", "falhou"], concluida: ["concluída", "ok"], aprovada: ["aprovada", "ok"] };
+
+function htmlRegras(fase) {
+  const p = estado.progresso[fase.nome] || { status: "pendente", pendentes: [], criterios: [] };
+  const [rotulo, classe] = STATUS_ETAPA[p.status] || [p.status, ""];
+  const aguardando = fase.aprovacao && p.status === "concluida";
+  const dados = `data-fase="${esc(fase.nome)}"`;
+  if (!fase.depende.length && !fase.criterios.length && !fase.aprovacao && p.status === "pendente") {
+    return `<div class="regras"><div class="botoes"><button class="mini" data-acao="regras-etapa" ${dados}>Regras</button></div></div>`;
+  }
+  return `
+    <div class="regras">
+      <div class="selos">
+        <span class="selo ${classe}">${esc(rotulo)}${aguardando ? " · aguardando aprovação" : ""}</span>
+        ${fase.aprovacao ? `<span class="selo info">pede aprovação</span>` : ""}
+        ${fase.depende.map((d) => `<span class="selo ${p.pendentes.includes(d) ? "alerta" : ""}">depois de ${esc(d)}</span>`).join("")}
+      </div>
+      ${p.criterios.length ? `<ul class="criterios">${p.criterios.map((c) => `<li><label class="check"><input type="checkbox" data-acao="criterio" ${dados} data-criterio="${esc(c.texto)}" ${c.ok ? "checked" : ""} ${p.status === "pendente" || p.status === "bloqueada" ? "" : "disabled"}> ${esc(c.texto)}</label></li>`).join("")}</ul>` : ""}
+      <div class="botoes">
+        ${p.status === "pendente" || p.status === "bloqueada" ? `<button class="mini" data-acao="etapa" data-operacao="concluir" ${dados} ${p.pode_concluir ? "" : "disabled"} title="${p.pendentes.length ? `Conclua antes: ${esc(p.pendentes.join(", "))}` : "Marque todos os critérios"}">Concluir</button>` : ""}
+        ${p.pode_aprovar ? `<button class="mini primario" data-acao="etapa" data-operacao="aprovar" ${dados}>Aprovar</button>` : ""}
+        ${p.status === "concluida" || p.status === "aprovada" ? `<button class="mini" data-acao="etapa" data-operacao="reabrir" ${dados}>Reabrir</button>` : ""}
+        <button class="mini" data-acao="regras-etapa" ${dados}>Regras</button>
+      </div>
+    </div>`;
+}
+
+async function alterarEtapa(fase, operacao, extra = {}) {
+  estado.progresso = await api(`/api/projetos/${estado.atual}/progresso`, { metodo: "POST", corpo: { alvo: estado.alvoFluxo, acao: fase, operacao, ...extra } });
+  renderFluxo();
+}
+
+function dialogoRegras(nome) {
+  const fase = estado.fluxo.fases.find((f) => f.nome === nome);
+  const outras = estado.fluxo.fases.filter((f) => f.nome !== nome);
+  abrirDialogo(
+    `<h3>Regras da etapa ${esc(nome)}</h3>
+    <div class="campo"><span class="rotulo-campo">Só pode rodar depois de</span>
+      <div class="opcoes-dependencia">${outras.map((f) => `<label class="check"><input type="checkbox" name="depende" value="${esc(f.nome)}" ${fase.depende.includes(f.nome) ? "checked" : ""}> ${esc(f.nome)}</label>`).join("") || `<span class="dica">Não há outras etapas</span>`}</div>
+    </div>
+    <label>Critérios de conclusão <span class="dica">um por linha</span><textarea name="criterios" rows="4" placeholder="Testes passam&#10;PR aberto com descrição">${esc(fase.criterios.join("\n"))}</textarea></label>
+    <label class="check"><input type="checkbox" name="aprovacao" ${fase.aprovacao ? "checked" : ""}> Pede aprovação do autor depois de concluída</label>
+    <p class="dica">Fica gravado no rotas.json (chaves <code>depende</code>, <code>criterios</code> e <code>aprovacao</code>), que o fluxo.py ignora.</p>
+    <div class="rodape-dialogo"><div class="direita"><button type="button" data-acao="fechar">Cancelar</button><button class="primario">Salvar</button></div></div>`,
+    async (form) => {
+      estado.fluxo = await api(`/api/projetos/${estado.atual}/fluxo/regras`, {
+        metodo: "PUT",
+        corpo: { acao: nome, depende: $$("input[name=depende]:checked", form).map((i) => i.value), criterios: form.elements.criterios.value.split("\n"), aprovacao: form.elements.aprovacao.checked },
+      });
+      return () => carregarAba();
+    },
+  );
 }
 
 function resumoUso(uso) {
@@ -788,7 +853,7 @@ function dialogoIniciarTarefa(numeroAlvo) {
     <div class="linha"><label>Tipo<select name="tipo">${["feat", "fix", "chore", "docs", "test", "refactor"].map((t) => `<option ${t === tipoSugerido ? "selected" : ""}>${t}</option>`).join("")}</select></label><label>Descrição curta<input name="descricao" value="${esc(sugestao)}"></label></div>
     <div class="rodape-dialogo"><div class="direita"><button type="button" data-acao="fechar">Cancelar</button><button class="primario">Iniciar</button></div></div>`,
     async (form) => {
-      await rodarAcao("tarefa", [String(issue.numero), form.elements.tipo.value, form.elements.descricao.value], false);
+      return rodarAcao("tarefa", [String(issue.numero), form.elements.tipo.value, form.elements.descricao.value], false, false, String(issue.numero));
     },
   );
 }
@@ -823,8 +888,19 @@ function cadeiaDe(dados) {
   return [...fase.etapas.find((e) => e.indice === Number(dados.indice)).executores];
 }
 
-async function rodarAcao(acao, argumentos, simular) {
-  const resposta = await api(`/api/projetos/${estado.atual}/fluxo/rodar`, { metodo: "POST", corpo: { acao, argumentos, simular } });
+async function rodarAcao(acao, argumentos, simular, forcar = false, alvo = estado.alvoFluxo) {
+  let resposta;
+  try {
+    resposta = await api(`/api/projetos/${estado.atual}/fluxo/rodar`, { metodo: "POST", corpo: { acao, argumentos, simular, forcar, alvo } });
+  } catch (erro) {
+    if (erro.status !== 409) throw erro;
+    abrirDialogo(
+      `<h3>Etapa com dependência pendente</h3><p>${esc(erro.message)}</p>
+      <div class="rodape-dialogo"><div class="direita"><button type="button" data-acao="fechar">Cancelar</button><button class="primario">Rodar mesmo assim</button></div></div>`,
+      async () => () => rodarAcao(acao, argumentos, simular, true, alvo),
+    );
+    return false;
+  }
   if (resposta.terminal) {
     aviso(`Aberto no terminal: ${resposta.comando}`);
     return;
@@ -855,6 +931,13 @@ const acoes = {
   "recarregar-fluxo": () => carregarAba(true),
   delegar: (d) => dialogoDelegar(d.tipo, d.numero),
   "iniciar-tarefa": (d) => dialogoIniciarTarefa(d.numero),
+  "acompanhar-alvo": () => {
+    estado.alvoFluxo = $("#alvo-fluxo").value.trim().replace(/^#/, "");
+    return carregarAba();
+  },
+  etapa: (d) => alterarEtapa(d.fase, d.operacao),
+  criterio: (d, alvo) => alterarEtapa(d.fase, "criterio", { criterio: d.criterio, valor: alvo.checked }),
+  "regras-etapa": (d) => dialogoRegras(d.fase),
   "novo-registro": () => dialogoRegistro(null),
   "editar-registro": (d) => dialogoRegistro(estado.cerebro.registros.find((r) => r.id === d.id)),
   "alternar-registro": (d) => {

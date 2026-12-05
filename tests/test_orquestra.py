@@ -11,7 +11,7 @@ DADOS = tempfile.mkdtemp()
 os.environ["ORQUESTRA_DADOS"] = DADOS
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from orquestra import armazenamento, cerebro, detector, execucoes, github, rotas, tarefas
+from orquestra import armazenamento, cerebro, detector, execucoes, github, progresso, rotas, tarefas
 
 FLUXO = textwrap.dedent('''
     FERRAMENTAS = "Read"
@@ -287,3 +287,44 @@ class TesteCerebro(unittest.TestCase):
         self.assertNotIn("Dúvida resolvida", texto)
         self.assertEqual(texto.count("\n- "), 2)
         self.assertEqual(cerebro.contexto("vazio"), "")
+
+
+class TesteEtapas(unittest.TestCase):
+    def setUp(self):
+        self.projeto = criar_projeto()
+
+    def fases(self):
+        return rotas.fases(self.projeto)["fases"]
+
+    def test_regras_gravam_no_rotas_json_e_rejeitam_ciclo(self):
+        rotas.definir_regras(self.projeto, "tarefa", ["spec"], ["Testes passam", " "], True)
+        tarefa = next(f for f in self.fases() if f["nome"] == "tarefa")
+        self.assertEqual((tarefa["depende"], tarefa["criterios"], tarefa["aprovacao"]), (["spec"], ["Testes passam"], True))
+        with self.assertRaisesRegex(ValueError, "circular"):
+            rotas.definir_regras(self.projeto, "spec", ["tarefa"], [], False)
+        self.assertNotIn("depende", rotas.ler(self.projeto)["acoes"]["spec"])
+        with self.assertRaises(ValueError):
+            rotas.definir_regras(self.projeto, "spec", ["inexistente"], [], False)
+        rotas.definir_regras(self.projeto, "tarefa", [], [], False)
+        self.assertEqual(set(rotas.ler(self.projeto)["acoes"]["tarefa"]) & {"depende", "criterios", "aprovacao"}, set())
+
+    def test_dependencia_criterios_e_aprovacao_por_alvo(self):
+        pid = self.projeto["id"]
+        rotas.definir_regras(self.projeto, "spec", [], ["Spec revisada"], True)
+        rotas.definir_regras(self.projeto, "tarefa", ["spec"], [], False)
+        fases = self.fases()
+        self.assertEqual(progresso.situacao(pid, fases, "12")["tarefa"]["status"], "bloqueada")
+        with self.assertRaises(progresso.DependenciaPendente):
+            progresso.verificar_dependencias(pid, fases, "tarefa", "12")
+        with self.assertRaisesRegex(ValueError, "critérios"):
+            progresso.alterar(pid, fases, "12", "spec", "concluir")
+        progresso.alterar(pid, fases, "#12", "spec", "criterio", "Spec revisada", True)
+        estado = progresso.alterar(pid, fases, "12", "spec", "concluir")
+        self.assertTrue(estado["spec"]["pode_aprovar"])
+        self.assertEqual(estado["tarefa"]["pendentes"], ["spec"])
+        estado = progresso.alterar(pid, fases, "12", "spec", "aprovar")
+        self.assertEqual((estado["spec"]["status"], estado["tarefa"]["status"]), ("aprovada", "pendente"))
+        progresso.verificar_dependencias(pid, fases, "tarefa", "12")
+        self.assertEqual(progresso.situacao(pid, fases, "13")["tarefa"]["status"], "bloqueada")
+        estado = progresso.alterar(pid, fases, "12", "spec", "reabrir")
+        self.assertEqual(estado["tarefa"]["status"], "bloqueada")

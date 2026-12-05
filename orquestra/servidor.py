@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import armazenamento, cerebro, detector, execucoes, github, processos, rotas, tarefas
+from . import armazenamento, cerebro, detector, execucoes, github, processos, progresso, rotas, tarefas
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 TOKEN = secrets.token_urlsafe(24)
@@ -74,11 +74,37 @@ def definir_executores(corpo, consulta, identificador):
 def rodar_acao(corpo, consulta, identificador):
     projeto = _projeto(identificador)
     simular = bool(corpo.get("simular"))
+    argumentos = corpo.get("argumentos", [])
+    if not simular and not corpo.get("forcar"):
+        try:
+            progresso.verificar_dependencias(identificador, rotas.fases(projeto)["fases"], corpo["acao"],
+                                             corpo.get("alvo", argumentos[0] if argumentos else ""))
+        except progresso.DependenciaPendente as erro:
+            raise ErroHttp(409, str(erro))
     comando, terminal = rotas.comando_acao(projeto, corpo["acao"], corpo.get("argumentos", []), simular)
     if terminal:
         return {"terminal": True, "comando": processos.abrir_terminal(comando, projeto["caminho"])}
     titulo = f"{corpo['acao']} {' '.join(corpo.get('argumentos', []))}".strip() + (" (simulação)" if simular else "")
     return {"terminal": False, "execucao": execucoes.iniciar_comando(projeto, titulo, comando)}
+
+
+@rota("PUT", "/api/projetos/(\\w+)/fluxo/regras")
+def definir_regras(corpo, consulta, identificador):
+    return rotas.definir_regras(_projeto(identificador), corpo["acao"], corpo.get("depende"),
+                                corpo.get("criterios"), corpo.get("aprovacao"))
+
+
+@rota("GET", "/api/projetos/(\\w+)/progresso")
+def ver_progresso(corpo, consulta, identificador):
+    fases = rotas.fases(_projeto(identificador))["fases"]
+    return progresso.situacao(identificador, fases, consulta.get("alvo", [""])[0])
+
+
+@rota("POST", "/api/projetos/(\\w+)/progresso")
+def alterar_progresso(corpo, consulta, identificador):
+    fases = rotas.fases(_projeto(identificador))["fases"]
+    return progresso.alterar(identificador, fases, corpo.get("alvo"), corpo["acao"], corpo["operacao"],
+                             corpo.get("criterio"), corpo.get("valor"))
 
 
 @rota("POST", "/api/projetos/(\\w+)/importar")
