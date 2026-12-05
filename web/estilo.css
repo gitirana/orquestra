@@ -70,6 +70,15 @@ a.chip:hover { border-color: var(--acento); text-decoration: none; }
 .erros { background: #2a1519; border: 1px solid #5a2630; color: #f3b3bb; border-radius: var(--raio); padding: 10px 12px; margin-bottom: 14px; font-size: 13px; }
 .colunas { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 @media (max-width: 1100px) { .colunas { grid-template-columns: 1fr; } }
+.filtros { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.filtros input { flex: 1 1 100%; }
+.filtros select { flex: 1 1 140px; width: auto; padding: 5px 8px; font-size: 12px; }
+.grupo { font-size: 12px; color: var(--suave); font-weight: 600; margin: 14px 0 8px; display: flex; align-items: center; gap: 6px; }
+.proxima { margin-top: 8px; font-size: 12px; display: flex; gap: 8px; align-items: baseline; }
+.proxima span { color: var(--suave); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.proxima-desbloquear { color: var(--erro); }
+.proxima-corrigir { color: var(--alerta); }
+.proxima-mesclar { color: var(--ok); }
 .contador { background: var(--painel-2); color: var(--texto); border-radius: 999px; padding: 0 7px; font-size: 11px; letter-spacing: 0; }
 
 .cartao { background: var(--painel); border: 1px solid var(--borda); border-radius: var(--raio); padding: 12px 14px; margin-bottom: 10px; }

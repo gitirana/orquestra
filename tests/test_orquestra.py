@@ -175,6 +175,45 @@ class TesteGithubETarefas(unittest.TestCase):
         self.assertEqual(github._issue_do_pr({"title": "x", "headRefName": "feat/71-login"}), 71)
         self.assertIsNone(github._issue_do_pr({"title": "x", "headRefName": "002-auth"}))
 
+    def test_bloqueio_por_rotulo_e_por_issue_aberta(self):
+        abertas = {4, 5, 9}
+        issue = {"numero": 3, "rotulos": ["bug"], "corpo": "Depende de #4, #5 e #6\nblocked by: #9. Ver #5"}
+        self.assertEqual(github.bloqueios(issue, abertas), {"bloqueada": True, "rotulo": "", "por": [4, 5, 9]})
+        self.assertEqual(github.bloqueios({"numero": 3, "rotulos": ["status: blocked"], "corpo": ""}, set())["rotulo"], "status: blocked")
+        self.assertFalse(github.bloqueios({"numero": 3, "rotulos": [], "corpo": "Ver #4 e bloqueada por #3"}, abertas)["bloqueada"])
+
+    def test_proxima_acao(self):
+        livre = {"bloqueada": False, "rotulo": "", "por": []}
+        base = {"rotulos": [], "responsaveis": ["tau"], "bloqueio": livre}
+        self.assertEqual(github.proxima_acao({**base, "bloqueio": {"bloqueada": True, "rotulo": "", "por": [4]}})["texto"], "Resolver #4 antes")
+        self.assertEqual(github.proxima_acao(base, {"numero": 7, "checks": "falhou"})["codigo"], "corrigir")
+        self.assertEqual(github.proxima_acao(base, {"numero": 7, "checks": "ok", "revisao": "APPROVED"})["codigo"], "mesclar")
+        self.assertEqual(github.proxima_acao(base, {"numero": 7, "checks": "ok", "revisao": ""})["codigo"], "revisar")
+        self.assertEqual(github.proxima_acao({**base, "rotulos": ["Epic"]})["codigo"], "planejar")
+        self.assertEqual(github.proxima_acao({**base, "responsaveis": []})["texto"], "Atribuir e iniciar no fluxo")
+
+    def test_painel_liga_bloqueios_e_proxima_acao(self):
+        respostas = {
+            "pr": [{"number": 10, "title": "Login #2", "url": "u", "headRefName": "feat/2-login", "isDraft": False,
+                    "reviewDecision": "CHANGES_REQUESTED", "statusCheckRollup": [], "author": {"login": "tau"}}],
+            "issue": [
+                {"number": 1, "title": "A", "url": "u", "labels": [], "assignees": [], "body": "depende de #2"},
+                {"number": 2, "title": "B", "url": "u", "labels": [], "assignees": [{"login": "tau"}], "body": None},
+            ],
+        }
+        original = github._gh
+        github._gh = lambda argumentos, ttl, forcar: respostas[argumentos[0]]
+        try:
+            dados = github.painel({"repositorio": "dono/repo"})
+        finally:
+            github._gh = original
+        issues = {i["numero"]: i for i in dados["issues"]}
+        self.assertEqual(issues[1]["bloqueio"]["por"], [2])
+        self.assertEqual(issues[1]["proxima"]["codigo"], "desbloquear")
+        self.assertEqual(issues[2]["bloqueia"], [1])
+        self.assertEqual(issues[2]["proxima"]["texto"], "Atender a revisão do PR #10")
+        self.assertNotIn("corpo", issues[1])
+
     def test_prompt_com_extra(self):
         texto, modo = tarefas.montar_prompt("pr-revisar", {"numero": 9, "titulo": "{t}"}, "foque em testes")
         self.assertIn("PR #9 ({t})", texto)
