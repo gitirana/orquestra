@@ -52,13 +52,20 @@ def situacao(projeto_id, fases, alvo):
     return resultado
 
 
+def _exigir_aberta(atual):
+    if atual["status"] not in ("pendente", "bloqueada"):
+        raise ValueError("A etapa já está concluída; reabra para alterar")
+
+
 def _marcar_criterio(fase, atual, registro, criterio, valor):
+    _exigir_aberta(atual)
     if criterio not in fase["criterios"]:
         raise ValueError("Critério desconhecido")
     registro.setdefault("criterios", {})[criterio] = bool(valor)
 
 
 def _concluir(fase, atual, registro, criterio, valor):
+    _exigir_aberta(atual)
     if atual["status"] == "bloqueada":
         raise ValueError("Conclua antes: " + ", ".join(atual["pendentes"]))
     if not atual["pode_concluir"]:
@@ -74,6 +81,7 @@ def _aprovar(fase, atual, registro, criterio, valor):
 
 def _reabrir(fase, atual, registro, criterio, valor):
     registro.pop("status", None)
+    registro.pop("criterios", None)
 
 
 OPERACOES = {"criterio": _marcar_criterio, "concluir": _concluir, "aprovar": _aprovar, "reabrir": _reabrir}
@@ -95,6 +103,11 @@ def alterar(projeto_id, fases, alvo, acao, operacao, criterio=None, valor=None):
         registro["quando"] = time.time()
         armazenamento.gravar_json(_arquivo(projeto_id), dados)
     return situacao(projeto_id, fases, alvo)
+
+
+def remover_tudo(projeto_id):
+    with _trava:
+        armazenamento.remover_json(_arquivo(projeto_id))
 
 
 def verificar_dependencias(projeto_id, fases, acao, alvo):

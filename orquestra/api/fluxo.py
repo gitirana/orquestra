@@ -32,7 +32,7 @@ def registrar(roteador):
         argumentos = corpo.get("argumentos", [])
         simular = bool(corpo.get("simular"))
         if not simular and not corpo.get("forcar"):
-            alvo = corpo.get("alvo", argumentos[0] if argumentos else "")
+            alvo = corpo.get("alvo") or (argumentos[0] if argumentos else "")
             progresso.verificar_dependencias(identificador, rotas.fases(projeto)["fases"], acao, alvo)
         comando, terminal = rotas.comando_acao(projeto, acao, argumentos, simular)
         if terminal:
