@@ -1,9 +1,12 @@
+import sys
 import tempfile
 import unittest
+from unittest import mock
 
-from apoio import agente_falso, esperar
+from apoio import agente_falso, esperar, esperar_linha
 
-from orquestra import agentes, execucoes, projetos, resumos
+from orquestra import agentes, erros, execucoes, projetos, resumos, servidor
+from orquestra.api import Requisicao
 from orquestra.api.execucoes import prompt_completo
 
 BLOCO = '```resumo\n{"feito": ["Corrigi o login", "Corrigi o login"], "arquivos": "a.py\\nb.py", "pendencias": [], "aprendizados": ["Use o cache"]}\n```'
@@ -12,6 +15,12 @@ BLOCO = '```resumo\n{"feito": ["Corrigi o login", "Corrigi o login"], "arquivos"
 def execucao(projeto, identificador, numero=None, titulo="t", fim=1.0):
     return {"id": identificador, "projeto": projeto, "titulo": titulo, "alvo": {"numero": numero} if numero else {},
             "status": "ok", "agente": "claude:sonnet", "fim": fim}
+
+
+
+def chamar(metodo, caminho, corpo=None, consulta=None):
+    tratar, grupos = servidor.ROTEADOR.encontrar(metodo, caminho)
+    return tratar(Requisicao(corpo or {}, consulta or {}), *grupos)
 
 
 class TesteExtracao(unittest.TestCase):
@@ -73,11 +82,71 @@ class TesteIntegracao(unittest.TestCase):
         resumo = resumos.obter(projeto["id"], inicio["id"])
         self.assertEqual((resumo["origem"], resumo["alvo"], resumo["aprendizados"]), ("agente", {"numero": 3}, ["Use o cache"]))
 
-    def test_prompt_pede_resumo_por_padrao_e_inclui_contextos_marcados(self):
+    def test_prompt_so_pede_resumo_e_contextos_quando_marcados(self):
         resumos.registrar(execucao("res3", "x", numero=4), BLOCO.splitlines())
-        padrao = prompt_completo("base", {}, "res3", 4)
-        self.assertTrue(padrao.endswith(resumos.INSTRUCAO))
-        self.assertNotIn("exec:x", padrao)
-        completo = prompt_completo("base", {"resumos": True, "resumir": False}, "res3", 4)
+        self.assertEqual(prompt_completo("base", {}, "res3", 4), "base")
+        completo = prompt_completo("base", {"resumos": True, "resumir": True}, "res3", 4)
         self.assertIn("exec:x", completo)
-        self.assertNotIn(resumos.INSTRUCAO, completo)
+        self.assertTrue(completo.endswith(resumos.INSTRUCAO))
+
+    def test_execucao_com_erro_nao_deduz_trabalho_feito(self):
+        agentes.salvar({"quebra": agente_falso("import sys; sys.stdin.read(); print('mexi em tudo'); sys.exit(2)")})
+        projeto = projetos.salvar({"nome": "resumo-erro", "caminho": tempfile.mkdtemp()})
+        inicio = execucoes.iniciar_agente(projeto, "t", {"numero": 5}, [("quebra", "padrão")], "p", "edicao")
+        esperar(execucoes.detalhe, inicio["id"])
+        resumo = resumos.obter(projeto["id"], inicio["id"])
+        self.assertEqual((resumo["status"], resumo["feito"]), ("erro", []))
+        self.assertIn("status erro", resumo["pendencias"][0])
+        self.assertEqual(resumos.contexto(projeto["id"], 5), "")
+
+    def test_execucao_cancelada_entra_como_cancelada_e_fica_fora_do_contexto(self):
+        agentes.salvar({"lento": agente_falso("import sys, time; sys.stdin.read(); print('começou', flush=True); time.sleep(30)")})
+        projeto = projetos.salvar({"nome": "resumo-cancelado", "caminho": tempfile.mkdtemp()})
+        inicio = execucoes.iniciar_agente(projeto, "t", {}, [("lento", "padrão")], "p", "edicao")
+        esperar_linha(execucoes.detalhe, inicio["id"], "começou")
+        execucoes.cancelar(inicio["id"])
+        esperar(execucoes.detalhe, inicio["id"])
+        resumo = resumos.obter(projeto["id"], inicio["id"])
+        self.assertEqual((resumo["status"], resumo["feito"]), ("cancelada", []))
+        self.assertEqual(resumos.contexto(projeto["id"]), "")
+
+    def test_execucao_do_fluxo_nao_gera_resumo(self):
+        projeto = projetos.salvar({"nome": "resumo-fluxo", "caminho": tempfile.mkdtemp()})
+        inicio = execucoes.iniciar_comando(projeto, "t", [sys.executable, "-c", "print('ok')"])
+        esperar(execucoes.detalhe, inicio["id"])
+        self.assertEqual(resumos.listar(projeto["id"]), [])
+
+    def test_falha_ao_gravar_o_resumo_nao_derruba_a_execucao(self):
+        agentes.salvar({"eco": agente_falso("import sys; sys.stdin.read(); print('feito')")})
+        projeto = projetos.salvar({"nome": "resumo-falha", "caminho": tempfile.mkdtemp()})
+        with mock.patch.object(resumos, "registrar", side_effect=OSError("disco cheio")):
+            inicio = execucoes.iniciar_agente(projeto, "t", {}, [("eco", "padrão")], "p", "edicao")
+            final = esperar(execucoes.detalhe, inicio["id"])
+        self.assertEqual(final["status"], "ok")
+        self.assertIn("⚠ Resumo não gravado: disco cheio", final["linhas"])
+        self.assertIn("⚠ Resumo não gravado: disco cheio", execucoes.detalhe(inicio["id"])["linhas"])
+
+
+class TesteRotas(unittest.TestCase):
+    def setUp(self):
+        self.projeto = projetos.salvar({"nome": "resumo-rotas", "caminho": tempfile.mkdtemp()})
+        self.id = self.projeto["id"]
+        resumos.registrar(execucao(self.id, "r1", numero=2), BLOCO.splitlines())
+
+    def test_listar_contexto_e_editar(self):
+        self.assertEqual(chamar("GET", f"/api/projetos/{self.id}/resumos")["resumos"][0]["execucao"], "r1")
+        contexto = chamar("GET", f"/api/projetos/{self.id}/resumos/contexto", consulta={"numero": ["2"]})
+        self.assertIn("exec:r1", contexto["texto"])
+        self.assertEqual(contexto["instrucao"], resumos.INSTRUCAO)
+        editado = chamar("PUT", f"/api/projetos/{self.id}/resumos/r1", {"feito": ["Outra coisa"]})
+        self.assertEqual((editado["feito"], editado["origem"]), (["Outra coisa"], "editado"))
+
+    def test_editar_inexistente_e_corpo_invalido(self):
+        with self.assertRaises(erros.NaoEncontrado):
+            chamar("PUT", f"/api/projetos/{self.id}/resumos/nada", {"feito": []})
+        with self.assertRaises(ValueError):
+            resumos.editar(self.id, "r1", ["não é objeto"])
+
+    def test_remover_projeto_apaga_os_resumos(self):
+        chamar("DELETE", f"/api/projetos/{self.id}")
+        self.assertEqual(resumos.listar(self.id), [])

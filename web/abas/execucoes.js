@@ -65,7 +65,7 @@ async function acompanharExecucao() {
   const indice = estado.execucoes.findIndex((e) => e.id === id);
   if (indice >= 0 && estado.execucoes[indice].status !== dados.status) {
     estado.execucoes[indice] = { ...estado.execucoes[indice], ...dados, linhas: undefined };
-    await carregarResumos(estado.atual);
+    await carregarResumos(estado.atual).catch((erro) => aviso(`Resumo indisponível: ${erro.message}`, true));
     renderLateral();
     renderExecucoes();
   }
