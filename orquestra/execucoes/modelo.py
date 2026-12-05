@@ -1,0 +1,69 @@
+import time
+import uuid
+
+RODANDO = "rodando"
+OK = "ok"
+ERRO = "erro"
+SEM_EXECUTOR = "sem executor"
+CANCELADA = "cancelada"
+PULADO = "pulado"
+
+LIMITE_LINHAS = 4000
+
+
+class SemExecutor(Exception):
+    pass
+
+
+class FalhaExecucao(Exception):
+    pass
+
+
+class Execucao:
+    def __init__(self, projeto, titulo, alvo, tipo, prompt=""):
+        self.id = uuid.uuid4().hex[:10]
+        self.projeto = projeto["id"]
+        self.cwd = projeto["caminho"]
+        self.titulo = titulo
+        self.alvo = alvo or {}
+        self.tipo = tipo
+        self.status = RODANDO
+        self.agente = ""
+        self.linhas = []
+        self.base = 0
+        self.uso = {"prompt_caracteres": len(prompt)}
+        self.tentativas = []
+        self.inicio = time.time()
+        self.fim = None
+        self.processo = None
+        self.cancelada = False
+
+    @property
+    def proximo(self):
+        return self.base + len(self.linhas)
+
+    def escrever(self, texto):
+        if texto is None:
+            return
+        self.linhas.extend(str(texto).splitlines() or [""])
+        excesso = len(self.linhas) - LIMITE_LINHAS
+        if excesso > 0:
+            del self.linhas[:excesso]
+            self.base += excesso
+
+    def linhas_desde(self, desde):
+        return self.linhas[max(desde - self.base, 0):]
+
+    def tentar(self, agente, status, **detalhes):
+        self.tentativas.append({"agente": agente, "status": status, **detalhes})
+
+    def encerrar(self, status):
+        self.status = CANCELADA if self.cancelada else status
+        self.fim = time.time()
+
+    def resumo(self):
+        return {
+            "id": self.id, "projeto": self.projeto, "titulo": self.titulo, "alvo": self.alvo, "tipo": self.tipo,
+            "status": self.status, "agente": self.agente, "uso": self.uso, "tentativas": self.tentativas,
+            "inicio": self.inicio, "fim": self.fim,
+        }

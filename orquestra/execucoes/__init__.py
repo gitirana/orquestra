@@ -1,0 +1,77 @@
+import threading
+
+from .. import processos
+from . import historico
+from .cadeia import montar_cadeia, montar_comando
+from .executor import rodar_agente, rodar_comando
+from .modelo import RODANDO, Execucao, FalhaExecucao, SemExecutor
+from .estatisticas import agregar
+
+__all__ = [
+    "Execucao", "FalhaExecucao", "SemExecutor", "cancelar", "detalhe", "iniciar_agente", "iniciar_comando",
+    "listar", "montar_cadeia", "montar_comando", "uso",
+]
+
+LIMITE_LISTAGEM = 100
+
+_ativas = {}
+_trava = threading.Lock()
+
+
+def _ativa(identificador):
+    with _trava:
+        return _ativas.get(identificador)
+
+
+def _disparar(execucao, alvo, *argumentos):
+    with _trava:
+        _ativas[execucao.id] = execucao
+    threading.Thread(target=alvo, args=(execucao, *argumentos), daemon=True).start()
+    return execucao.resumo()
+
+
+def iniciar_agente(projeto, titulo, alvo, cadeia, prompt, modo):
+    execucao = Execucao(projeto, titulo, alvo, "agente", prompt)
+    execucao.agente = f"{cadeia[0][0]}:{cadeia[0][1]}"
+    return _disparar(execucao, rodar_agente, cadeia, prompt, modo)
+
+
+def iniciar_comando(projeto, titulo, comando):
+    execucao = Execucao(projeto, titulo, {}, "fluxo")
+    execucao.agente = "fluxo.py"
+    execucao.escrever("$ " + " ".join(comando[1:]))
+    return _disparar(execucao, rodar_comando, comando)
+
+
+def cancelar(identificador):
+    execucao = _ativa(identificador)
+    if not execucao or execucao.status != RODANDO:
+        raise ValueError("Execução não está rodando")
+    execucao.cancelada = True
+    processos.encerrar(execucao.processo)
+    return execucao.resumo()
+
+
+def listar(projeto=None, limite=LIMITE_LISTAGEM):
+    with _trava:
+        atuais = {e.id: e.resumo() for e in _ativas.values()}
+    todos = {r["id"]: r for r in historico.registros()}
+    todos.update(atuais)
+    lista = [r for r in todos.values() if not projeto or r["projeto"] == projeto]
+    return sorted(lista, key=lambda r: r["inicio"], reverse=True)[:limite]
+
+
+def detalhe(identificador, desde=0):
+    desde = int(desde)
+    execucao = _ativa(identificador)
+    if execucao:
+        return {**execucao.resumo(), "linhas": execucao.linhas_desde(desde), "proximo": execucao.proximo}
+    resumo = historico.registro(identificador)
+    if not resumo:
+        raise ValueError("Execução não encontrada")
+    linhas = historico.linhas_do_log(identificador)
+    return {**resumo, "linhas": linhas[desde:], "proximo": len(linhas)}
+
+
+def uso(projeto=None):
+    return agregar(historico.registros(), projeto)

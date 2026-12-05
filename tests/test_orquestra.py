@@ -3,15 +3,13 @@ import os
 import sys
 import tempfile
 import textwrap
-import time
 import unittest
 from pathlib import Path
 
-DADOS = tempfile.mkdtemp()
-os.environ["ORQUESTRA_DADOS"] = DADOS
+os.environ.setdefault("ORQUESTRA_DADOS", tempfile.mkdtemp())
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from orquestra import armazenamento, cerebro, detector, execucoes, github, progresso, rotas, tarefas
+from orquestra import armazenamento, cerebro, detector, github, progresso, rotas, tarefas
 
 FLUXO = textwrap.dedent('''
     FERRAMENTAS = "Read"
@@ -47,21 +45,6 @@ def criar_projeto(quebra="\n"):
         '{"acao": "spec", "executor": "agy", "status": "pulado"}\n{"acao": "spec", "executor": "haiku", "status": "ok"}\n',
         encoding="utf-8")
     return armazenamento.salvar_projeto({"nome": "teste", "caminho": str(raiz), "rotas": "scripts/ia/rotas.json"})
-
-
-def agente_falso(codigo):
-    return {"comando_edicao": [sys.executable, "-c", codigo], "comando_leitura": [sys.executable, "-c", codigo],
-            "args_modelo": [], "modelos": ["padrão"], "formato": "texto", "fallback": []}
-
-
-def esperar(resumo, limite=10):
-    fim = time.time() + limite
-    while time.time() < fim:
-        dados = execucoes.detalhe(resumo["id"])
-        if dados["status"] != "rodando":
-            return dados
-        time.sleep(0.05)
-    raise AssertionError("execução não terminou")
 
 
 class TesteRotas(unittest.TestCase):
@@ -111,56 +94,6 @@ class TesteRotas(unittest.TestCase):
         primeiro = rotas.importar(destino, origem)
         self.assertEqual(sorted(primeiro["copiados"]), ["scripts/ia/fluxo.py", "scripts/ia/rotas.json"])
         self.assertEqual(rotas.importar(destino, origem)["copiados"], [])
-
-
-class TesteExecucoes(unittest.TestCase):
-    def setUp(self):
-        armazenamento.salvar_agentes({
-            "cota": agente_falso("import sys; sys.stdin.read(); print('Error: usage limit reached'); sys.exit(1)"),
-            "eco": agente_falso("import sys; print('recebi', len(sys.stdin.read()))"),
-            "quebra": agente_falso("import sys; sys.stdin.read(); print('erro de verdade'); sys.exit(2)"),
-        })
-        self.projeto = armazenamento.salvar_projeto({"nome": "x", "caminho": tempfile.mkdtemp()})
-
-    def test_fallback_por_cota(self):
-        resumo = execucoes.iniciar_agente(self.projeto, "t", {"numero": 1}, [("cota", "padrão"), ("eco", "padrão")], "abc", "edicao")
-        final = esperar(resumo)
-        self.assertEqual(final["status"], "ok")
-        self.assertEqual(final["agente"], "eco:padrão")
-        self.assertEqual([t["status"] for t in final["tentativas"]], ["pulado", "ok"])
-        self.assertIn("recebi 3", final["linhas"])
-
-    def test_erro_real_nao_passa_para_o_proximo(self):
-        final = esperar(execucoes.iniciar_agente(self.projeto, "t", {}, [("quebra", "padrão"), ("eco", "padrão")], "a", "edicao"))
-        self.assertEqual(final["status"], "erro")
-        self.assertEqual(len(final["tentativas"]), 1)
-
-    def test_executavel_ausente_e_pulado(self):
-        armazenamento.salvar_agentes({"sumido": agente_falso("") | {"comando_edicao": ["nao-existe-123"]},
-                                      "eco": agente_falso("import sys; print(sys.stdin.read())")})
-        final = esperar(execucoes.iniciar_agente(self.projeto, "t", {}, [("sumido", "padrão"), ("eco", "padrão")], "oi", "edicao"))
-        self.assertEqual(final["status"], "ok")
-        self.assertEqual(final["tentativas"][0]["status"], "pulado")
-
-    def test_cadeia_nunca_usa_opus_como_reserva(self):
-        armazenamento.salvar_agentes({"a": agente_falso("") | {"fallback": ["b:opus", "b:haiku"]},
-                                      "b": agente_falso("") | {"modelos": ["haiku", "opus"]}})
-        self.assertEqual(execucoes.montar_cadeia("a", None, True), [("a", "padrão"), ("b", "haiku")])
-
-    def test_monta_comando_com_modelo(self):
-        agente = armazenamento.AGENTES_PADRAO["codex"]
-        self.assertEqual(execucoes.montar_comando(agente, "gpt-5", "leitura"),
-                         ["codex", "exec", "-m", "gpt-5", "--sandbox", "read-only", "-"])
-        self.assertEqual(execucoes.montar_comando(agente, "padrão", "edicao"), ["codex", "exec", "--full-auto", "-"])
-
-    def test_interpreta_stream_do_claude(self):
-        falsa = execucoes.Execucao(self.projeto, "t", {}, "agente")
-        texto = execucoes._interpretar(falsa, json.dumps({"type": "assistant", "message": {"content": [
-            {"type": "text", "text": "Olá"}, {"type": "tool_use", "name": "Bash", "input": {"command": "gh pr diff 3"}}]}}), "claude-stream")
-        self.assertEqual(texto, "Olá\n⚙ Bash gh pr diff 3")
-        execucoes._interpretar(falsa, json.dumps({"type": "result", "subtype": "success", "total_cost_usd": 0.01,
-                                                  "usage": {"input_tokens": 10, "output_tokens": 5, "cache_read_input_tokens": 100}}), "claude-stream")
-        self.assertEqual((falsa.uso["entrada"], falsa.uso["saida"], falsa.uso["cache_lido"]), (10, 5, 100))
 
 
 class TesteGithubETarefas(unittest.TestCase):
