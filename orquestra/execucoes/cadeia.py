@@ -1,4 +1,4 @@
-from .. import armazenamento
+from .. import agentes
 
 MARCADOR_MODELO = "{modelo}"
 MODELO_PADRAO = "padrão"
@@ -21,7 +21,7 @@ def _modelo_inicial(configuracao, nome):
 
 
 def montar_cadeia(agente, modelo, fallback):
-    configuracao = armazenamento.agentes()
+    configuracao = agentes.listar()
     if agente not in configuracao:
         raise ValueError("Agente desconhecido")
     cadeia = [(agente, modelo or _modelo_inicial(configuracao, agente))]
