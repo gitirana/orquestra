@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import armazenamento, execucoes, github, processos, rotas, tarefas
+from . import armazenamento, detector, execucoes, github, processos, rotas, tarefas
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 TOKEN = secrets.token_urlsafe(24)
@@ -52,7 +52,7 @@ def remover_projeto(corpo, consulta, identificador):
 
 @rota("GET", "/api/detectar")
 def detectar(corpo, consulta):
-    return armazenamento.detectar(consulta.get("caminho", [""])[0])
+    return detector.detectar(consulta.get("caminho", [""])[0])
 
 
 @rota("GET", "/api/escolher-pasta")

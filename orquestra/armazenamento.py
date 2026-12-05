@@ -1,7 +1,6 @@
 import base64
 import json
 import os
-import re
 import subprocess
 import sys
 import threading
@@ -246,20 +245,3 @@ def escolher_pasta(inicial=""):
         raise ValueError(f"Não foi possível abrir o seletor de pastas. {detalhe[0]}".strip())
     escolhida = resultado.stdout.strip()
     return {"caminho": str(Path(escolhida)) if escolhida else ""}
-
-
-def detectar(caminho):
-    pasta = Path(caminho).expanduser()
-    if not pasta.is_dir():
-        raise ValueError("Pasta não encontrada")
-    resultado = {"nome": pasta.name, "repositorio": "", "rotas": ""}
-    try:
-        origem = processos.rodar(["git", "-C", str(pasta), "remote", "get-url", "origin"], timeout=10).stdout.strip()
-        encontrado = re.search(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?$", origem)
-        if encontrado:
-            resultado["repositorio"] = encontrado.group(1)
-    except (FileNotFoundError, OSError):
-        pass
-    if (pasta / "scripts" / "ia" / "rotas.json").is_file():
-        resultado["rotas"] = "scripts/ia/rotas.json"
-    return resultado

@@ -365,8 +365,37 @@ function abrirDialogo(html, aoEnviar, aoAbrir) {
   if (aoAbrir) aoAbrir(formulario);
 }
 
-function linhaLink(link = { rotulo: "", url: "" }) {
-  return `<div class="par"><input name="rotulo" placeholder="Rótulo (ex.: Figma)" value="${esc(link.rotulo)}"><input name="url" placeholder="https://…" value="${esc(link.url)}"><button type="button" class="mini" data-acao="remover-linha">✕</button></div>`;
+function linhaLink(link = { rotulo: "", url: "" }, automatico = false) {
+  const marca = automatico ? ` data-auto="1"` : "";
+  return `<div class="par"><input name="rotulo" placeholder="Rótulo (ex.: Figma)" value="${esc(link.rotulo)}"${marca}><input name="url" placeholder="https://…" value="${esc(link.url)}"${marca}><button type="button" class="mini" data-acao="remover-linha">✕</button></div>`;
+}
+
+function aplicarLinks(form, links, substituirAutomaticos) {
+  const caixa = $("#links", form);
+  for (const linha of $$(".par", caixa)) {
+    const campos = $$("input", linha);
+    const vazia = campos.every((c) => !c.value.trim());
+    const automatica = campos.every((c) => c.dataset.auto);
+    if (vazia || (substituirAutomaticos && automatica)) linha.remove();
+  }
+  const existentes = new Set($$("[name=url]", caixa).map((c) => c.value.trim().replace(/\/$/, "").toLowerCase()));
+  let novos = 0;
+  for (const link of links) {
+    const chave = link.url.replace(/\/$/, "").toLowerCase();
+    if (existentes.has(chave)) continue;
+    existentes.add(chave);
+    caixa.insertAdjacentHTML("beforeend", linhaLink(link, true));
+    novos += 1;
+  }
+  if (!$(".par", caixa)) caixa.insertAdjacentHTML("beforeend", linhaLink());
+  return novos;
+}
+
+function juntarFerramentas(form, ferramentas) {
+  const campo = form.elements.ferramentas;
+  const atuais = campo.value.split(",").map((f) => f.trim()).filter(Boolean);
+  const juntas = [...atuais, ...ferramentas.filter((f) => !atuais.some((a) => a.toLowerCase() === f.toLowerCase()))];
+  campo.value = juntas.join(", ");
 }
 
 function dialogoProjeto(projeto) {
@@ -386,6 +415,7 @@ function dialogoProjeto(projeto) {
       <span class="dica" id="estado-deteccao">${projeto ? "" : "Escolha a pasta para liberar os outros campos."}</span>
     </div>
     <fieldset id="campos-projeto" ${projeto ? "" : "disabled"}>
+      ${!projeto && estado.projetos.length ? `<label>Usar como base (copia ferramentas e links fixos do workflow)<select name="base"><option value="">Nenhum</option>${estado.projetos.map((b) => `<option value="${b.id}">${esc(b.nome)}</option>`).join("")}</select></label>` : ""}
       <div class="linha"><label>Nome<input name="nome" required value="${esc(p.nome)}"></label><label>Repositório GitHub (dono/nome)<input name="repositorio" value="${esc(p.repositorio)}"></label></div>
       <div class="linha-3"><label>GitHub Project: dono<input name="github_dono" value="${esc(github.dono)}"></label><label>GitHub Project: número<input name="github_numero" value="${esc(github.numero)}"></label><label>rotas.json (relativo)<input name="rotas" value="${esc(p.rotas)}" placeholder="scripts/ia/rotas.json"></label></div>
       <span class="rotulo-campo">Links do workflow</span>
@@ -420,6 +450,15 @@ function dialogoProjeto(projeto) {
     },
     (form) => {
       form.addEventListener("input", (evento) => delete evento.target.dataset.auto);
+      form.elements.base?.addEventListener("change", (evento) => {
+        const base = estado.projetos.find((b) => b.id === evento.target.value);
+        if (!base) return;
+        juntarFerramentas(form, base.ferramentas);
+        const repositorio = (base.repositorio || "").toLowerCase();
+        const fixos = base.links.filter((l) => !repositorio || !l.url.toLowerCase().includes(repositorio));
+        const novos = aplicarLinks(form, fixos, false);
+        aviso(`Base ${base.nome}: ${base.ferramentas.length} ferramenta(s) e ${novos} link(s) adicionados`);
+      });
       form.elements.caminho.addEventListener("keydown", (evento) => {
         if (evento.key !== "Enter") return;
         evento.preventDefault();
@@ -615,10 +654,30 @@ const acoes = {
     preencherDetectado(form, "nome", dados.nome);
     preencherDetectado(form, "repositorio", dados.repositorio);
     preencherDetectado(form, "rotas", dados.rotas);
-    preencherDetectado(form, "github_dono", dados.repositorio ? dados.repositorio.split("/")[0] : "");
+    preencherDetectado(form, "notas", dados.notas);
+    if (dados.projeto_github) {
+      preencherDetectado(form, "github_dono", dados.projeto_github.dono);
+      preencherDetectado(form, "github_numero", dados.projeto_github.numero);
+    } else {
+      preencherDetectado(form, "github_dono", dados.repositorio ? dados.repositorio.split("/")[0] : "");
+    }
+    if (!form.elements.ferramentas.value.trim() || form.elements.ferramentas.dataset.auto) {
+      form.elements.ferramentas.value = "";
+      juntarFerramentas(form, dados.ferramentas);
+      form.elements.ferramentas.dataset.auto = "1";
+    }
+    const novos = aplicarLinks(form, dados.links, true);
     liberarCamposDoProjeto(form);
-    const achados = [dados.repositorio && `repositório ${dados.repositorio}`, dados.rotas && "workflow (rotas.json)"].filter(Boolean);
-    situacao.textContent = achados.length ? `Detectado: ${achados.join(" e ")}. Revise e complete os campos.` : "Nenhum repositório ou workflow encontrado. Preencha os campos à mão.";
+    const achados = [
+      dados.repositorio && `repositório ${dados.repositorio}`,
+      dados.rotas && "workflow",
+      dados.projeto_github && `GitHub Project #${dados.projeto_github.numero}`,
+      dados.ferramentas.length && `${dados.ferramentas.length} ferramenta(s)`,
+      novos && `${novos} link(s)`,
+      dados.notas && "notas do README",
+    ].filter(Boolean);
+    const avisoProjetos = !dados.projeto_github && dados.projetos_encontrados > 1 ? ` O repositório tem ${dados.projetos_encontrados} GitHub Projects; informe o número.` : "";
+    situacao.textContent = (achados.length ? `Detectado: ${achados.join(", ")}. Revise e complete os campos.` : "Nada encontrado automaticamente. Preencha os campos à mão.") + avisoProjetos;
   },
   "escolher-pasta": async (d, botao) => {
     const form = $("#formulario");

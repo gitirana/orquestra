@@ -11,7 +11,7 @@ DADOS = tempfile.mkdtemp()
 os.environ["ORQUESTRA_DADOS"] = DADOS
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from orquestra import armazenamento, execucoes, github, rotas, tarefas
+from orquestra import armazenamento, detector, execucoes, github, rotas, tarefas
 
 FLUXO = textwrap.dedent('''
     FERRAMENTAS = "Read"
@@ -182,6 +182,23 @@ class TesteGithubETarefas(unittest.TestCase):
         self.assertEqual(modo, "leitura")
         with self.assertRaises(ValueError):
             tarefas.montar_prompt("livre", {}, " ")
+
+
+class TesteDetector(unittest.TestCase):
+    def test_detecta_ferramentas_links_e_notas_sem_github(self):
+        raiz = Path(tempfile.mkdtemp())
+        (raiz / ".specify").mkdir()
+        (raiz / "CLAUDE.md").write_text("Figma: https://www.figma.com/design/abc123/Buffd?node-id=1-2", encoding="utf-8")
+        (raiz / "AGENTS.md").write_text("x", encoding="utf-8")
+        (raiz / "pubspec.yaml").write_text("dependencies:\n  flutter:\n    sdk: flutter\n", encoding="utf-8")
+        (raiz / "README.md").write_text("# App\n\n[![ci](https://img.shields.io/x)](y)\n\nDiário **social** de [jogos](z). Feito em Flutter.\n\n## Mais\n",
+                                        encoding="utf-8")
+        dados = detector.detectar(str(raiz))
+        self.assertEqual(dados["notas"], "Diário social de jogos. Feito em Flutter.")
+        self.assertEqual(dados["links"], [{"rotulo": "Figma: Buffd", "url": "https://www.figma.com/design/abc123/Buffd?node-id=1-2"}])
+        for ferramenta in ("Claude Code", "Codex CLI", "GitHub Spec Kit", "Flutter", "Dart", "Figma"):
+            self.assertIn(ferramenta, dados["ferramentas"])
+        self.assertEqual(dados["repositorio"], "")
 
 
 if __name__ == "__main__":
