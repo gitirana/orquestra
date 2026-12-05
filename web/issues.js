@@ -1,0 +1,157 @@
+import { $, esc, normalizar } from "./base.js";
+import { estado, responsavel } from "./app.js";
+
+export const FILTRO_PADRAO = { busca: "", rotulo: "", responsavel: "", situacao: "", agrupar: "status" };
+const PROXIMAS = [
+  ["desbloquear", "Desbloquear"],
+  ["corrigir", "Corrigir PR"],
+  ["revisar", "Revisar PR"],
+  ["mesclar", "Mesclar PR"],
+  ["aguardar", "Aguardar checks"],
+  ["concluir", "Concluir rascunho"],
+  ["planejar", "Planejar épico"],
+  ["iniciar", "Iniciar"],
+];
+const SITUACOES = [["", "Todas"], ["bloqueadas", "Bloqueadas"], ["livres", "Livres"], ["com-pr", "Com PR"], ["sem-pr", "Sem PR"]];
+
+function faseDaIssue(issue) {
+  if (issue.pr) return "revisar";
+  if (issue.rotulos.some((r) => r.toLowerCase().includes("epic"))) return "plano";
+  return "tarefa";
+}
+
+function textoBloqueio(bloqueio) {
+  const partes = [];
+  if (bloqueio.por.length) partes.push(`depende de ${bloqueio.por.map((n) => `#${n}`).join(", ")}`);
+  if (bloqueio.rotulo) partes.push(`rótulo ${bloqueio.rotulo}`);
+  return partes.join(" · ");
+}
+
+const SITUACAO_DA_ISSUE = {
+  bloqueadas: (issue) => issue.bloqueio.bloqueada,
+  livres: (issue) => !issue.bloqueio.bloqueada,
+  "com-pr": (issue) => Boolean(issue.pr),
+  "sem-pr": (issue) => !issue.pr,
+};
+const SEM_RESPONSAVEL = "-";
+
+function temResponsavel(issue, responsavel) {
+  if (!responsavel) return true;
+  if (responsavel === SEM_RESPONSAVEL) return !issue.responsaveis.length;
+  return issue.responsaveis.includes(responsavel);
+}
+
+function contemTermos(issue, termos) {
+  const texto = normalizar([`#${issue.numero}`, issue.titulo, issue.status, issue.proxima.texto, ...issue.rotulos, ...issue.responsaveis].join(" "));
+  return termos.every((termo) => texto.includes(termo));
+}
+
+function filtrarIssues(issues, filtro) {
+  const termos = normalizar(filtro.busca).split(/\s+/).filter(Boolean);
+  const situacao = SITUACAO_DA_ISSUE[filtro.situacao] || (() => true);
+  return issues.filter((issue) => (!filtro.rotulo || issue.rotulos.includes(filtro.rotulo)) && temResponsavel(issue, filtro.responsavel) && situacao(issue) && contemTermos(issue, termos));
+}
+
+function agruparIssues(issues, modo) {
+  if (modo === "nenhum") return [["", issues]];
+  const grupos = new Map();
+  const chave = (issue) => (modo === "proxima" ? issue.proxima.codigo : issue.status || "Sem status");
+  issues.forEach((issue) => {
+    const nome = chave(issue);
+    if (!grupos.has(nome)) grupos.set(nome, []);
+    grupos.get(nome).push(issue);
+  });
+  if (modo === "proxima") return PROXIMAS.filter(([codigo]) => grupos.has(codigo)).map(([codigo, rotulo]) => [rotulo, grupos.get(codigo)]);
+  const lista = [...grupos.entries()];
+  return [...lista.filter(([nome]) => nome !== "Sem status"), ...lista.filter(([nome]) => nome === "Sem status")];
+}
+
+function opcoesFiltro(lista, atual, primeira) {
+  return [["", primeira], ...lista].map(([valor, rotulo]) => `<option value="${esc(valor)}" ${valor === atual ? "selected" : ""}>${esc(rotulo)}</option>`).join("");
+}
+
+export function filtrosIssues(issues) {
+  const f = estado.filtroIssues;
+  const unicos = (lista) => [...new Set(lista)].sort((a, b) => a.localeCompare(b, "pt-BR")).map((v) => [v, v]);
+  const rotulos = unicos(issues.flatMap((i) => i.rotulos));
+  const responsaveis = [[SEM_RESPONSAVEL, "Sem responsável"], ...unicos(issues.flatMap((i) => i.responsaveis))];
+  const temStatus = issues.some((i) => i.status);
+  return `
+    <div class="filtros" id="filtros-issues">
+      <input type="search" data-filtro="busca" placeholder="Buscar por título, #número, rótulo…" value="${esc(f.busca)}">
+      <select data-filtro="situacao">${SITUACOES.map(([v, r]) => `<option value="${v}" ${v === f.situacao ? "selected" : ""}>${r}</option>`).join("")}</select>
+      <select data-filtro="rotulo">${opcoesFiltro(rotulos, f.rotulo, "Todos os rótulos")}</select>
+      <select data-filtro="responsavel">${opcoesFiltro(responsaveis, f.responsavel, "Todos os responsáveis")}</select>
+      <select data-filtro="agrupar">
+        <option value="status" ${f.agrupar === "status" ? "selected" : ""}>Agrupar por ${temStatus ? "status" : "status (sem Project)"}</option>
+        <option value="proxima" ${f.agrupar === "proxima" ? "selected" : ""}>Agrupar por próxima ação</option>
+        <option value="nenhum" ${f.agrupar === "nenhum" ? "selected" : ""}>Sem agrupar</option>
+      </select>
+      ${Object.keys(FILTRO_PADRAO).some((k) => k !== "agrupar" && f[k]) ? `<button class="mini" data-acao="limpar-filtros">Limpar</button>` : ""}
+    </div>`;
+}
+
+export function listaIssues(issues) {
+  const filtradas = filtrarIssues(issues, estado.filtroIssues);
+  if (!filtradas.length) return `<div class="vazio">${issues.length ? "Nenhuma issue com esses filtros" : "Nenhuma issue aberta"}</div>`;
+  return agruparIssues(filtradas, estado.filtroIssues.agrupar)
+    .map(([nome, grupo]) => `${nome ? `<h3 class="grupo">${esc(nome)} <span class="contador">${grupo.length}</span></h3>` : ""}${grupo.map(cartaoIssue).join("")}`)
+    .join("");
+}
+
+export function contagemIssues(issues) {
+  const visiveis = filtrarIssues(issues, estado.filtroIssues).length;
+  const bloqueadas = issues.filter((i) => i.bloqueio.bloqueada).length;
+  return `${visiveis === issues.length ? issues.length : `${visiveis} de ${issues.length}`}${bloqueadas ? ` · ${bloqueadas} bloqueada${bloqueadas > 1 ? "s" : ""}` : ""}`;
+}
+
+function renderIssues() {
+  const issues = estado.github?.issues || [];
+  const lista = $("#lista-issues");
+  if (!lista) return;
+  lista.innerHTML = listaIssues(issues);
+  $("#contador-issues").textContent = contagemIssues(issues);
+  const filtros = $("#filtros-issues");
+  if (filtros) filtros.outerHTML = filtrosIssues(issues);
+}
+
+function cartaoIssue(issue) {
+  const temTarefa = estado.fluxo?.fases.some((f) => f.nome === "tarefa");
+  return `
+    <div class="cartao">
+      <div class="cartao-titulo">${esc(issue.titulo)}</div>
+      <div class="meta"><span>#${issue.numero}</span>${issue.responsaveis.map((r) => `<span>${esc(r)}</span>`).join("")}${issue.pr ? `<span>PR #${issue.pr}</span>` : ""}</div>
+      <div class="selos">
+        ${issue.bloqueio.bloqueada ? `<span class="selo falhou" title="${esc(textoBloqueio(issue.bloqueio))}">bloqueada</span>` : ""}
+        ${issue.bloqueia.length ? `<span class="selo alerta">bloqueia ${issue.bloqueia.map((n) => `#${n}`).join(", ")}</span>` : ""}
+        ${issue.status ? `<span class="selo info">${esc(issue.status)}</span>` : ""}
+        ${issue.rotulos.map((r) => `<span class="selo">${esc(r)}</span>`).join("")}
+      </div>
+      <div class="proxima proxima-${esc(issue.proxima.codigo)}"><span>Próxima ação</span>${esc(issue.proxima.texto)}</div>
+      <div class="responsavel">
+        <div class="quem">${responsavel(faseDaIssue(issue), issue.numero)}</div>
+        <div class="botoes">
+          <a class="botao mini" href="${esc(issue.url)}" target="_blank" rel="noopener">Abrir</a>
+          ${temTarefa && !issue.pr ? `<button class="mini" data-acao="iniciar-tarefa" data-numero="${issue.numero}">Iniciar no fluxo</button>` : ""}
+          <button class="mini primario" data-acao="delegar" data-tipo="issue" data-numero="${issue.numero}">Delegar</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+export function aoFiltrarIssues(evento) {
+  const campo = evento.target.closest("[data-filtro]");
+  if (!campo) return;
+  estado.filtroIssues[campo.dataset.filtro] = campo.value;
+  if (campo.tagName !== "INPUT") return renderIssues();
+  const issues = estado.github?.issues || [];
+  $("#lista-issues").innerHTML = listaIssues(issues);
+  $("#contador-issues").textContent = contagemIssues(issues);
+}
+
+export const ACOES_ISSUES = {
+  "limpar-filtros": () => {
+    estado.filtroIssues = { ...FILTRO_PADRAO, agrupar: estado.filtroIssues.agrupar };
+    renderIssues();
+  },
+};

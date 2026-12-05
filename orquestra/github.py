@@ -4,14 +4,10 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from . import processos
+from . import processos, triagem
 
 CAMPOS_PR = "number,title,url,headRefName,isDraft,reviewDecision,statusCheckRollup,updatedAt,author"
 CAMPOS_ISSUE = "number,title,url,labels,updatedAt,assignees,body"
-ROTULOS_BLOQUEIO = re.compile(r"\b(blocked|bloquead[oa]|bloqueio|on.?hold|aguardando|waiting)\b", re.I)
-REFERENCIA_BLOQUEIO = re.compile(
-    r"(?:blocked\s+by|depends\s+on|bloquead[oa]\s+por|depende\s+d[aeo]s?|aguarda(?:ndo)?)\s*:?\s*((?:#\d+(?:\s*(?:,|&|\be\b|\band\b)\s*)?)+)",
-    re.I)
 FALHAS = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"}
 SUCESSOS = {"SUCCESS", "NEUTRAL", "SKIPPED"}
 
@@ -66,43 +62,6 @@ def _issue_do_pr(pr):
     return int(encontrado.group(1)) if encontrado else None
 
 
-def bloqueios(issue, abertas):
-    rotulo = next((r for r in issue.get("rotulos", []) if ROTULOS_BLOQUEIO.search(r)), "")
-    numeros = []
-    for trecho in REFERENCIA_BLOQUEIO.findall(issue.get("corpo") or ""):
-        for numero in re.findall(r"#(\d+)", trecho):
-            numero = int(numero)
-            if numero != issue.get("numero") and numero in abertas and numero not in numeros:
-                numeros.append(numero)
-    return {"bloqueada": bool(rotulo or numeros), "rotulo": rotulo, "por": numeros}
-
-
-def proxima_acao(issue, pr=None):
-    bloqueio = issue.get("bloqueio") or {}
-    if bloqueio.get("por"):
-        alvos = ", ".join(f"#{n}" for n in bloqueio["por"])
-        return {"codigo": "desbloquear", "texto": f"Resolver {alvos} antes"}
-    if bloqueio.get("rotulo"):
-        return {"codigo": "desbloquear", "texto": f"Remover o bloqueio ({bloqueio['rotulo']})"}
-    if pr:
-        if pr.get("checks") == "falhou":
-            return {"codigo": "corrigir", "texto": f"Corrigir os checks do PR #{pr['numero']}"}
-        if pr.get("revisao") == "CHANGES_REQUESTED":
-            return {"codigo": "corrigir", "texto": f"Atender a revisão do PR #{pr['numero']}"}
-        if pr.get("rascunho"):
-            return {"codigo": "concluir", "texto": f"Concluir o rascunho do PR #{pr['numero']}"}
-        if pr.get("checks") == "pendente":
-            return {"codigo": "aguardar", "texto": f"Aguardar os checks do PR #{pr['numero']}"}
-        if pr.get("revisao") == "APPROVED":
-            return {"codigo": "mesclar", "texto": f"Mesclar o PR #{pr['numero']}"}
-        return {"codigo": "revisar", "texto": f"Revisar o PR #{pr['numero']}"}
-    if any("epic" in r.lower() for r in issue.get("rotulos", [])):
-        return {"codigo": "planejar", "texto": "Quebrar o épico em sub-issues"}
-    if not issue.get("responsaveis"):
-        return {"codigo": "iniciar", "texto": "Atribuir e iniciar no fluxo"}
-    return {"codigo": "iniciar", "texto": "Iniciar no fluxo"}
-
-
 def _status_projeto(projeto, forcar):
     github = projeto.get("projeto_github") or {}
     if not github.get("numero") or not github.get("dono"):
@@ -153,10 +112,6 @@ def painel(projeto, forcar=False):
         "status": status.get(p["number"], ""),
         "atualizado": p.get("updatedAt", ""),
     } for p in resultados["prs"]]
-    pr_da_issue = {}
-    for p in prs:
-        if p["issue"] and p["issue"] not in pr_da_issue:
-            pr_da_issue[p["issue"]] = p
     issues = [{
         "numero": i["number"],
         "titulo": i["title"],
@@ -164,18 +119,8 @@ def painel(projeto, forcar=False):
         "rotulos": [r["name"] for r in i.get("labels", [])],
         "responsaveis": [a["login"] for a in i.get("assignees", [])],
         "status": status.get(i["number"], ""),
-        "pr": (pr_da_issue.get(i["number"]) or {}).get("numero"),
-        "corpo": i.get("body") or "",
         "atualizado": i.get("updatedAt", ""),
     } for i in resultados["issues"]]
-    abertas = {i["numero"] for i in issues}
-    for issue in issues:
-        issue["bloqueio"] = bloqueios(issue, abertas)
-        issue["proxima"] = proxima_acao(issue, pr_da_issue.get(issue["numero"]))
-        issue["bloqueia"] = []
-        del issue["corpo"]
-    for issue in issues:
-        for numero in issue["bloqueio"]["por"]:
-            alvo = next(i for i in issues if i["numero"] == numero)
-            alvo["bloqueia"].append(issue["numero"])
+    corpos = {i["number"]: i.get("body") or "" for i in resultados["issues"]}
+    triagem.triar(issues, corpos, prs)
     return {"prs": prs, "issues": issues, "erros": erros, "atualizado": time.time()}

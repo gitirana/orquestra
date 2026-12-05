@@ -17,13 +17,18 @@ _trava = threading.Lock()
 
 
 def _arquivo(projeto_id):
-    if not re.fullmatch(r"\w+", projeto_id or ""):
-        raise ValueError("Projeto inválido")
-    return f"cerebro/{projeto_id}.json"
+    return armazenamento.arquivo_do_projeto("cerebro", projeto_id)
 
 
 def registros(projeto_id):
-    return armazenamento._ler(_arquivo(projeto_id), [])
+    return armazenamento.ler_json(_arquivo(projeto_id), [])
+
+
+def listar(projeto):
+    registros_do_projeto = registros(projeto["id"])
+    for registro in registros_do_projeto:
+        registro["fontes_resolvidas"] = [fonte(f, projeto.get("repositorio")) for f in registro["fontes"]]
+    return {"tipos": TIPOS, "registros": registros_do_projeto}
 
 
 def fonte(texto, repositorio=""):
@@ -79,14 +84,14 @@ def salvar(projeto_id, dados):
             lista[lista.index(atual)] = novo
         else:
             lista.append(novo)
-        armazenamento._gravar(_arquivo(projeto_id), lista)
+        armazenamento.gravar_json(_arquivo(projeto_id), lista)
     return novo
 
 
 def remover(projeto_id, registro_id):
     with _trava:
         lista = registros(projeto_id)
-        armazenamento._gravar(_arquivo(projeto_id), [r for r in lista if r["id"] != registro_id])
+        armazenamento.gravar_json(_arquivo(projeto_id), [r for r in lista if r["id"] != registro_id])
 
 
 def _cita(registro, numero):

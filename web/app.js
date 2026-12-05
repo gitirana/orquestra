@@ -1,4 +1,9 @@
-const estado = {
+import { $, $$, abrirDialogo, api, aviso, esc, normalizar, numero, tempoRelativo, tentar } from "./base.js";
+import { ACOES_CEREBRO, FILTRO_CEREBRO, aoFiltrarCerebro, renderCerebro } from "./cerebro.js";
+import { ACOES_ETAPAS, htmlRegras } from "./etapas.js";
+import { ACOES_ISSUES, FILTRO_PADRAO, aoFiltrarIssues, contagemIssues, filtrosIssues, listaIssues } from "./issues.js";
+
+export const estado = {
   projetos: [],
   agentes: {},
   tarefas: {},
@@ -10,75 +15,20 @@ const estado = {
   aberta: null,
   cursor: 0,
   carregando: false,
-  filtroIssues: { busca: "", rotulo: "", responsavel: "", situacao: "", agrupar: "status" },
+  filtroIssues: { ...FILTRO_PADRAO },
   cerebro: null,
   alvoFluxo: "",
   progresso: {},
-  filtroCerebro: { tipo: "", situacao: "aberto", busca: "" },
+  filtroCerebro: { ...FILTRO_CEREBRO },
 };
 
-const $ = (seletor, raiz = document) => raiz.querySelector(seletor);
-const $$ = (seletor, raiz = document) => [...raiz.querySelectorAll(seletor)];
-const esc = (valor) => String(valor ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const numero = (valor) => Number(valor || 0).toLocaleString("pt-BR");
 const ABAS = [["visao", "Visão geral"], ["cerebro", "Cérebro"], ["fluxo", "Fluxo"], ["execucoes", "Execuções"], ["uso", "Uso"]];
 const ICONE_PASTA = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`;
 const ICONE_DETECTAR = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>`;
-const FILTRO_PADRAO = { busca: "", rotulo: "", responsavel: "", situacao: "", agrupar: "status" };
-const PROXIMAS = [
-  ["desbloquear", "Desbloquear"],
-  ["corrigir", "Corrigir PR"],
-  ["revisar", "Revisar PR"],
-  ["mesclar", "Mesclar PR"],
-  ["aguardar", "Aguardar checks"],
-  ["concluir", "Concluir rascunho"],
-  ["planejar", "Planejar épico"],
-  ["iniciar", "Iniciar"],
-];
-const SITUACOES = [["", "Todas"], ["bloqueadas", "Bloqueadas"], ["livres", "Livres"], ["com-pr", "Com PR"], ["sem-pr", "Sem PR"]];
 const REVISAO = { APPROVED: ["aprovado", "ok"], CHANGES_REQUESTED: ["mudanças pedidas", "falhou"], REVIEW_REQUIRED: ["aguardando revisão", "pendente"] };
-
-async function api(caminho, opcoes = {}) {
-  const resposta = await fetch(caminho, {
-    method: opcoes.metodo || "GET",
-    headers: { "Content-Type": "application/json", "X-Orquestra-Token": window.TOKEN },
-    body: opcoes.corpo === undefined ? undefined : JSON.stringify(opcoes.corpo),
-  });
-  const dados = await resposta.json().catch(() => ({}));
-  if (!resposta.ok) throw Object.assign(new Error(dados.erro || resposta.statusText), { status: resposta.status });
-  return dados;
-}
-
-let temporizadorAviso;
-function aviso(texto, erro = false) {
-  const caixa = $("#aviso");
-  caixa.textContent = texto;
-  caixa.className = erro ? "erro" : "";
-  caixa.hidden = false;
-  clearTimeout(temporizadorAviso);
-  temporizadorAviso = setTimeout(() => (caixa.hidden = true), erro ? 7000 : 4000);
-}
-
-function tentar(funcao) {
-  return async (...argumentos) => {
-    try {
-      return await funcao(...argumentos);
-    } catch (erro) {
-      aviso(erro.message, true);
-    }
-  };
-}
 
 const projetoAtual = () => estado.projetos.find((p) => p.id === estado.atual);
 const rodando = () => estado.execucoes.filter((e) => e.status === "rodando");
-
-function tempoRelativo(segundos) {
-  const diferenca = Date.now() / 1000 - segundos;
-  if (diferenca < 60) return "agora";
-  if (diferenca < 3600) return `há ${Math.floor(diferenca / 60)} min`;
-  if (diferenca < 86400) return `há ${Math.floor(diferenca / 3600)} h`;
-  return `há ${Math.floor(diferenca / 86400)} d`;
-}
 
 function duracao(execucao) {
   const total = Math.round((execucao.fim || Date.now() / 1000) - execucao.inicio);
@@ -111,7 +61,7 @@ function selecionar(id) {
   estado.cerebro = null;
   estado.alvoFluxo = "";
   estado.progresso = {};
-  estado.filtroCerebro = { tipo: "", situacao: "aberto", busca: "" };
+  estado.filtroCerebro = { ...FILTRO_CEREBRO };
   renderLateral();
   renderProjeto();
   return carregarAba();
@@ -158,12 +108,6 @@ async function carregarAba(forcar = false) {
   renderLateral();
 }
 
-function faseDaIssue(issue) {
-  if (issue.pr) return "revisar";
-  if (issue.rotulos.some((r) => r.toLowerCase().includes("epic"))) return "plano";
-  return "tarefa";
-}
-
 function execucaoNoAlvo(numeroAlvo) {
   return rodando().find((e) => e.alvo && Number(e.alvo.numero) === Number(numeroAlvo));
 }
@@ -200,123 +144,6 @@ function cartaoPr(pr) {
     </div>`;
 }
 
-function cartaoIssue(issue) {
-  const temTarefa = estado.fluxo?.fases.some((f) => f.nome === "tarefa");
-  return `
-    <div class="cartao">
-      <div class="cartao-titulo">${esc(issue.titulo)}</div>
-      <div class="meta"><span>#${issue.numero}</span>${issue.responsaveis.map((r) => `<span>${esc(r)}</span>`).join("")}${issue.pr ? `<span>PR #${issue.pr}</span>` : ""}</div>
-      <div class="selos">
-        ${issue.bloqueio?.bloqueada ? `<span class="selo falhou" title="${esc(textoBloqueio(issue.bloqueio))}">bloqueada</span>` : ""}
-        ${issue.bloqueia?.length ? `<span class="selo alerta">bloqueia ${issue.bloqueia.map((n) => `#${n}`).join(", ")}</span>` : ""}
-        ${issue.status ? `<span class="selo info">${esc(issue.status)}</span>` : ""}
-        ${issue.rotulos.map((r) => `<span class="selo">${esc(r)}</span>`).join("")}
-      </div>
-      ${issue.proxima ? `<div class="proxima proxima-${esc(issue.proxima.codigo)}"><span>Próxima ação</span>${esc(issue.proxima.texto)}</div>` : ""}
-      <div class="responsavel">
-        <div class="quem">${responsavel(faseDaIssue(issue), issue.numero)}</div>
-        <div class="botoes">
-          <a class="botao mini" href="${esc(issue.url)}" target="_blank" rel="noopener">Abrir</a>
-          ${temTarefa && !issue.pr ? `<button class="mini" data-acao="iniciar-tarefa" data-numero="${issue.numero}">Iniciar no fluxo</button>` : ""}
-          <button class="mini primario" data-acao="delegar" data-tipo="issue" data-numero="${issue.numero}">Delegar</button>
-        </div>
-      </div>
-    </div>`;
-}
-
-function textoBloqueio(bloqueio) {
-  const partes = [];
-  if (bloqueio.por?.length) partes.push(`depende de ${bloqueio.por.map((n) => `#${n}`).join(", ")}`);
-  if (bloqueio.rotulo) partes.push(`rótulo ${bloqueio.rotulo}`);
-  return partes.join(" · ");
-}
-
-function normalizar(texto) {
-  return String(texto ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-}
-
-function filtrarIssues(issues, filtro) {
-  const termos = normalizar(filtro.busca).split(/\s+/).filter(Boolean);
-  return issues.filter((issue) => {
-    if (filtro.rotulo && !issue.rotulos.includes(filtro.rotulo)) return false;
-    if (filtro.responsavel === "-" ? issue.responsaveis.length : filtro.responsavel && !issue.responsaveis.includes(filtro.responsavel)) return false;
-    const bloqueada = Boolean(issue.bloqueio?.bloqueada);
-    const situacao = {
-      bloqueadas: bloqueada,
-      livres: !bloqueada,
-      "com-pr": Boolean(issue.pr),
-      "sem-pr": !issue.pr,
-    }[filtro.situacao];
-    if (filtro.situacao && !situacao) return false;
-    if (!termos.length) return true;
-    const alvo = normalizar([`#${issue.numero}`, issue.titulo, issue.status, issue.proxima?.texto, ...issue.rotulos, ...issue.responsaveis].join(" "));
-    return termos.every((termo) => alvo.includes(termo));
-  });
-}
-
-function agruparIssues(issues, modo) {
-  if (modo === "nenhum") return [["", issues]];
-  const grupos = new Map();
-  const chave = (issue) => (modo === "proxima" ? issue.proxima?.codigo || "iniciar" : issue.status || "Sem status");
-  issues.forEach((issue) => {
-    const nome = chave(issue);
-    if (!grupos.has(nome)) grupos.set(nome, []);
-    grupos.get(nome).push(issue);
-  });
-  if (modo === "proxima") return PROXIMAS.filter(([codigo]) => grupos.has(codigo)).map(([codigo, rotulo]) => [rotulo, grupos.get(codigo)]);
-  const lista = [...grupos.entries()];
-  return [...lista.filter(([nome]) => nome !== "Sem status"), ...lista.filter(([nome]) => nome === "Sem status")];
-}
-
-function opcoesFiltro(lista, atual, primeira) {
-  return [["", primeira], ...lista].map(([valor, rotulo]) => `<option value="${esc(valor)}" ${valor === atual ? "selected" : ""}>${esc(rotulo)}</option>`).join("");
-}
-
-function filtrosIssues(issues) {
-  const f = estado.filtroIssues;
-  const unicos = (lista) => [...new Set(lista)].sort((a, b) => a.localeCompare(b, "pt-BR")).map((v) => [v, v]);
-  const rotulos = unicos(issues.flatMap((i) => i.rotulos));
-  const responsaveis = [["-", "Sem responsável"], ...unicos(issues.flatMap((i) => i.responsaveis))];
-  const temStatus = issues.some((i) => i.status);
-  return `
-    <div class="filtros" id="filtros-issues">
-      <input type="search" data-filtro="busca" placeholder="Buscar por título, #número, rótulo…" value="${esc(f.busca)}">
-      <select data-filtro="situacao">${SITUACOES.map(([v, r]) => `<option value="${v}" ${v === f.situacao ? "selected" : ""}>${r}</option>`).join("")}</select>
-      <select data-filtro="rotulo">${opcoesFiltro(rotulos, f.rotulo, "Todos os rótulos")}</select>
-      <select data-filtro="responsavel">${opcoesFiltro(responsaveis, f.responsavel, "Todos os responsáveis")}</select>
-      <select data-filtro="agrupar">
-        <option value="status" ${f.agrupar === "status" ? "selected" : ""}>Agrupar por ${temStatus ? "status" : "status (sem Project)"}</option>
-        <option value="proxima" ${f.agrupar === "proxima" ? "selected" : ""}>Agrupar por próxima ação</option>
-        <option value="nenhum" ${f.agrupar === "nenhum" ? "selected" : ""}>Sem agrupar</option>
-      </select>
-      ${Object.keys(FILTRO_PADRAO).some((k) => k !== "agrupar" && f[k]) ? `<button class="mini" data-acao="limpar-filtros">Limpar</button>` : ""}
-    </div>`;
-}
-
-function listaIssues(issues) {
-  const filtradas = filtrarIssues(issues, estado.filtroIssues);
-  if (!filtradas.length) return `<div class="vazio">${issues.length ? "Nenhuma issue com esses filtros" : "Nenhuma issue aberta"}</div>`;
-  return agruparIssues(filtradas, estado.filtroIssues.agrupar)
-    .map(([nome, grupo]) => `${nome ? `<h3 class="grupo">${esc(nome)} <span class="contador">${grupo.length}</span></h3>` : ""}${grupo.map(cartaoIssue).join("")}`)
-    .join("");
-}
-
-function contagemIssues(issues) {
-  const visiveis = filtrarIssues(issues, estado.filtroIssues).length;
-  const bloqueadas = issues.filter((i) => i.bloqueio?.bloqueada).length;
-  return `${visiveis === issues.length ? issues.length : `${visiveis} de ${issues.length}`}${bloqueadas ? ` · ${bloqueadas} bloqueada${bloqueadas > 1 ? "s" : ""}` : ""}`;
-}
-
-function renderIssues() {
-  const issues = estado.github?.issues || [];
-  const lista = $("#lista-issues");
-  if (!lista) return;
-  lista.innerHTML = listaIssues(issues);
-  $("#contador-issues").textContent = contagemIssues(issues);
-  const filtros = $("#filtros-issues");
-  if (filtros) filtros.outerHTML = filtrosIssues(issues);
-}
-
 function renderVisao() {
   const g = estado.github || { prs: [], issues: [], erros: [] };
   const vazio = (texto) => `<div class="vazio">${texto}</div>`;
@@ -337,101 +164,6 @@ function renderVisao() {
     campo?.focus();
     if (cursor !== null && campo) campo.setSelectionRange(cursor, cursor);
   }
-}
-
-function htmlFonte(fonte) {
-  if (fonte.tipo === "execucao") return `<button class="chip" data-acao="ir-execucao" data-id="${esc(fonte.id)}">${esc(fonte.texto)}</button>`;
-  if (fonte.url) return `<a class="chip" href="${esc(fonte.url)}" target="_blank" rel="noopener">${esc(fonte.texto)}</a>`;
-  return `<span class="chip ${fonte.tipo === "arquivo" ? "arquivo" : "ferramenta"}">${esc(fonte.texto)}</span>`;
-}
-
-function registrosCerebro() {
-  const f = estado.filtroCerebro;
-  const termos = normalizar(f.busca).split(/\s+/).filter(Boolean);
-  return (estado.cerebro?.registros || []).filter((r) => {
-    if (f.tipo && r.tipo !== f.tipo) return false;
-    if (f.situacao && r.situacao !== f.situacao) return false;
-    const alvo = normalizar([r.titulo, r.texto, ...r.fontes].join(" "));
-    return termos.every((t) => alvo.includes(t));
-  });
-}
-
-function cartaoRegistro(r) {
-  const tipos = estado.cerebro.tipos;
-  return `
-    <div class="cartao registro ${r.situacao === "resolvido" ? "resolvido" : ""}">
-      <div class="cartao-topo">
-        <div class="cartao-titulo">${esc(r.titulo)}</div>
-        <div class="botoes">
-          <button class="mini" data-acao="editar-registro" data-id="${r.id}">Editar</button>
-          <button class="mini" data-acao="alternar-registro" data-id="${r.id}">${r.situacao === "aberto" ? "Resolver" : "Reabrir"}</button>
-          <button class="mini perigo" data-acao="remover-registro" data-id="${r.id}" title="Remover">✕</button>
-        </div>
-      </div>
-      <div class="selos"><span class="selo tipo-${esc(r.tipo)}">${esc(tipos[r.tipo] || r.tipo)}</span>${r.situacao === "resolvido" ? `<span class="selo ok">resolvido</span>` : ""}<span class="selo">${tempoRelativo(r.atualizado)}</span></div>
-      ${r.texto ? `<p class="texto-registro">${esc(r.texto)}</p>` : ""}
-      ${r.fontes_resolvidas.length ? `<div class="fontes"><span>Fontes</span>${r.fontes_resolvidas.map(htmlFonte).join("")}</div>` : ""}
-    </div>`;
-}
-
-function listaCerebro() {
-  const lista = registrosCerebro();
-  if (!lista.length) return `<div class="vazio">${estado.cerebro.registros.length ? "Nenhum registro com esses filtros" : "Registre requisitos, decisões, riscos, dúvidas e aprendizados, sempre com a fonte (#issue, PR #n, link, arquivo ou exec:id)."}</div>`;
-  return Object.entries(estado.cerebro.tipos)
-    .map(([tipo, rotulo]) => {
-      const grupo = lista.filter((r) => r.tipo === tipo).sort((a, b) => b.atualizado - a.atualizado);
-      return grupo.length ? `<h2>${esc(rotulo)} <span class="contador">${grupo.length}</span></h2>${grupo.map(cartaoRegistro).join("")}` : "";
-    })
-    .join("");
-}
-
-function renderCerebro() {
-  const c = estado.cerebro || { tipos: {}, registros: [] };
-  const f = estado.filtroCerebro;
-  const abertos = (tipo) => c.registros.filter((r) => r.tipo === tipo && r.situacao === "aberto").length;
-  const ativo = document.activeElement?.dataset?.filtroCerebro;
-  $("#conteudo").innerHTML = `
-    <div class="barra">
-      <div class="botoes">
-        <button class="mini ${f.tipo ? "" : "primario"}" data-acao="filtrar-cerebro" data-tipo="">Todos</button>
-        ${Object.entries(c.tipos).map(([tipo, rotulo]) => `<button class="mini ${f.tipo === tipo ? "primario" : ""}" data-acao="filtrar-cerebro" data-tipo="${tipo}">${esc(rotulo)}${abertos(tipo) ? ` · ${abertos(tipo)}` : ""}</button>`).join("")}
-      </div>
-      <button class="mini primario" data-acao="novo-registro">+ Novo registro</button>
-    </div>
-    <div class="filtros em-linha">
-      <input type="search" data-filtro-cerebro="busca" placeholder="Buscar em títulos, textos e fontes…" value="${esc(f.busca)}">
-      <select data-filtro-cerebro="situacao">${[["aberto", "Abertos"], ["resolvido", "Resolvidos"], ["", "Todos"]].map(([v, r]) => `<option value="${v}" ${v === f.situacao ? "selected" : ""}>${r}</option>`).join("")}</select>
-    </div>
-    <div id="lista-cerebro">${listaCerebro()}</div>
-    <p class="dica">Ao delegar, marque “Incluir o segundo cérebro” para mandar ao agente as decisões, requisitos, riscos, dúvidas e aprendizados em aberto, priorizando os que citam a issue ou o PR.</p>`;
-  if (ativo) $(`[data-filtro-cerebro="${ativo}"]`)?.focus();
-}
-
-function dialogoRegistro(registro) {
-  const tipos = estado.cerebro.tipos;
-  const r = registro || { tipo: estado.filtroCerebro.tipo || "decisao", titulo: "", texto: "", fontes: [], situacao: "aberto" };
-  abrirDialogo(
-    `<h3>${registro ? "Editar registro" : "Novo registro"}</h3>
-    <div class="linha"><label>Tipo<select name="tipo">${Object.entries(tipos).map(([v, rotulo]) => `<option value="${v}" ${v === r.tipo ? "selected" : ""}>${esc(rotulo)}</option>`).join("")}</select></label>
-    <label>Situação<select name="situacao"><option value="aberto" ${r.situacao === "aberto" ? "selected" : ""}>Aberto</option><option value="resolvido" ${r.situacao === "resolvido" ? "selected" : ""}>Resolvido</option></select></label></div>
-    <label>Título<input name="titulo" value="${esc(r.titulo)}" required placeholder="Ex.: Usar só a biblioteca padrão do Python"></label>
-    <label>Detalhe<textarea name="texto" rows="4" placeholder="O que foi decidido, por quê, impacto, alternativa descartada…">${esc(r.texto)}</textarea></label>
-    <label>Fontes <span class="dica">uma por linha: #12, PR #8, https://…, docs/arquivo.md, exec:abc123</span><textarea name="fontes" rows="3">${esc(r.fontes.join("\n"))}</textarea></label>
-    <div class="rodape-dialogo"><div class="direita"><button type="button" data-acao="fechar">Cancelar</button><button class="primario">Salvar</button></div></div>`,
-    async (form) => {
-      await api(`/api/projetos/${estado.atual}/cerebro`, {
-        metodo: "POST",
-        corpo: { id: registro?.id, tipo: form.elements.tipo.value, situacao: form.elements.situacao.value, titulo: form.elements.titulo.value, texto: form.elements.texto.value, fontes: form.elements.fontes.value },
-      });
-      return () => carregarAba();
-    },
-  );
-}
-
-async function alterarRegistro(id, mudanca) {
-  const registro = estado.cerebro.registros.find((r) => r.id === id);
-  await api(`/api/projetos/${estado.atual}/cerebro`, { metodo: "POST", corpo: { ...registro, ...mudanca } });
-  await carregarAba();
 }
 
 function rotuloExecutor(executor) {
@@ -496,60 +228,6 @@ function renderFluxo() {
         </div>
       </article>`)
       .join("")}`;
-}
-
-const STATUS_ETAPA = { pendente: ["pendente", ""], bloqueada: ["bloqueada", "falhou"], concluida: ["concluída", "ok"], aprovada: ["aprovada", "ok"] };
-
-function htmlRegras(fase) {
-  const p = estado.progresso[fase.nome] || { status: "pendente", pendentes: [], criterios: [] };
-  const [rotulo, classe] = STATUS_ETAPA[p.status] || [p.status, ""];
-  const aguardando = fase.aprovacao && p.status === "concluida";
-  const dados = `data-fase="${esc(fase.nome)}"`;
-  if (!fase.depende.length && !fase.criterios.length && !fase.aprovacao && p.status === "pendente") {
-    return `<div class="regras"><div class="botoes"><button class="mini" data-acao="regras-etapa" ${dados}>Regras</button></div></div>`;
-  }
-  return `
-    <div class="regras">
-      <div class="selos">
-        <span class="selo ${classe}">${esc(rotulo)}${aguardando ? " · aguardando aprovação" : ""}</span>
-        ${fase.aprovacao ? `<span class="selo info">pede aprovação</span>` : ""}
-        ${fase.depende.map((d) => `<span class="selo ${p.pendentes.includes(d) ? "alerta" : ""}">depois de ${esc(d)}</span>`).join("")}
-      </div>
-      ${p.criterios.length ? `<ul class="criterios">${p.criterios.map((c) => `<li><label class="check"><input type="checkbox" data-acao="criterio" ${dados} data-criterio="${esc(c.texto)}" ${c.ok ? "checked" : ""} ${p.status === "pendente" || p.status === "bloqueada" ? "" : "disabled"}> ${esc(c.texto)}</label></li>`).join("")}</ul>` : ""}
-      <div class="botoes">
-        ${p.status === "pendente" || p.status === "bloqueada" ? `<button class="mini" data-acao="etapa" data-operacao="concluir" ${dados} ${p.pode_concluir ? "" : "disabled"} title="${p.pendentes.length ? `Conclua antes: ${esc(p.pendentes.join(", "))}` : "Marque todos os critérios"}">Concluir</button>` : ""}
-        ${p.pode_aprovar ? `<button class="mini primario" data-acao="etapa" data-operacao="aprovar" ${dados}>Aprovar</button>` : ""}
-        ${p.status === "concluida" || p.status === "aprovada" ? `<button class="mini" data-acao="etapa" data-operacao="reabrir" ${dados}>Reabrir</button>` : ""}
-        <button class="mini" data-acao="regras-etapa" ${dados}>Regras</button>
-      </div>
-    </div>`;
-}
-
-async function alterarEtapa(fase, operacao, extra = {}) {
-  estado.progresso = await api(`/api/projetos/${estado.atual}/progresso`, { metodo: "POST", corpo: { alvo: estado.alvoFluxo, acao: fase, operacao, ...extra } });
-  renderFluxo();
-}
-
-function dialogoRegras(nome) {
-  const fase = estado.fluxo.fases.find((f) => f.nome === nome);
-  const outras = estado.fluxo.fases.filter((f) => f.nome !== nome);
-  abrirDialogo(
-    `<h3>Regras da etapa ${esc(nome)}</h3>
-    <div class="campo"><span class="rotulo-campo">Só pode rodar depois de</span>
-      <div class="opcoes-dependencia">${outras.map((f) => `<label class="check"><input type="checkbox" name="depende" value="${esc(f.nome)}" ${fase.depende.includes(f.nome) ? "checked" : ""}> ${esc(f.nome)}</label>`).join("") || `<span class="dica">Não há outras etapas</span>`}</div>
-    </div>
-    <label>Critérios de conclusão <span class="dica">um por linha</span><textarea name="criterios" rows="4" placeholder="Testes passam&#10;PR aberto com descrição">${esc(fase.criterios.join("\n"))}</textarea></label>
-    <label class="check"><input type="checkbox" name="aprovacao" ${fase.aprovacao ? "checked" : ""}> Pede aprovação do autor depois de concluída</label>
-    <p class="dica">Fica gravado no rotas.json (chaves <code>depende</code>, <code>criterios</code> e <code>aprovacao</code>), que o fluxo.py ignora.</p>
-    <div class="rodape-dialogo"><div class="direita"><button type="button" data-acao="fechar">Cancelar</button><button class="primario">Salvar</button></div></div>`,
-    async (form) => {
-      estado.fluxo = await api(`/api/projetos/${estado.atual}/fluxo/regras`, {
-        metodo: "PUT",
-        corpo: { acao: nome, depende: $$("input[name=depende]:checked", form).map((i) => i.value), criterios: form.elements.criterios.value.split("\n"), aprovacao: form.elements.aprovacao.checked },
-      });
-      return () => carregarAba();
-    },
-  );
 }
 
 function resumoUso(uso) {
@@ -633,33 +311,6 @@ async function renderUsoGeral() {
   renderLateral();
   const uso = await api("/api/uso");
   $("#principal").innerHTML = `<header class="cabecalho"><div><h1>Uso geral</h1><div class="sub">Todas as delegações feitas pelo app, em todos os projetos</div></div></header><br>${tabelaUso(uso)}`;
-}
-
-function abrirDialogo(html, aoEnviar, aoAbrir) {
-  const dialogo = $("#dialogo");
-  const formulario = $("#formulario");
-  formulario.innerHTML = html;
-  let enviando = false;
-  formulario.onsubmit = async (evento) => {
-    evento.preventDefault();
-    if (enviando) return;
-    enviando = true;
-    const botoes = $$("button:not([type=button])", formulario);
-    botoes.forEach((b) => (b.disabled = true));
-    try {
-      const depois = await aoEnviar(formulario);
-      if (depois === false) return;
-      dialogo.close();
-      if (typeof depois === "function") tentar(depois)();
-    } catch (erro) {
-      aviso(erro.message, true);
-    } finally {
-      enviando = false;
-      botoes.forEach((b) => (b.disabled = false));
-    }
-  };
-  dialogo.showModal();
-  if (aoAbrir) aoAbrir(formulario);
 }
 
 function linhaLink(link = { rotulo: "", url: "" }, automatico = false) {
@@ -912,6 +563,9 @@ async function rodarAcao(acao, argumentos, simular, forcar = false, alvo = estad
 }
 
 const acoes = {
+  ...ACOES_ISSUES,
+  ...ACOES_CEREBRO,
+  ...ACOES_ETAPAS,
   "novo-projeto": () => dialogoProjeto(null),
   "editar-projeto": () => dialogoProjeto(projetoAtual()),
   selecionar: (d) => selecionar(d.id),
@@ -924,40 +578,9 @@ const acoes = {
     return carregarAba();
   },
   atualizar: () => carregarAba(true),
-  "limpar-filtros": () => {
-    estado.filtroIssues = { ...FILTRO_PADRAO, agrupar: estado.filtroIssues.agrupar };
-    renderIssues();
-  },
   "recarregar-fluxo": () => carregarAba(true),
   delegar: (d) => dialogoDelegar(d.tipo, d.numero),
   "iniciar-tarefa": (d) => dialogoIniciarTarefa(d.numero),
-  "acompanhar-alvo": () => {
-    estado.alvoFluxo = $("#alvo-fluxo").value.trim().replace(/^#/, "");
-    return carregarAba();
-  },
-  etapa: (d) => alterarEtapa(d.fase, d.operacao),
-  criterio: (d, alvo) => alterarEtapa(d.fase, "criterio", { criterio: d.criterio, valor: alvo.checked }),
-  "regras-etapa": (d) => dialogoRegras(d.fase),
-  "novo-registro": () => dialogoRegistro(null),
-  "editar-registro": (d) => dialogoRegistro(estado.cerebro.registros.find((r) => r.id === d.id)),
-  "alternar-registro": (d) => {
-    const registro = estado.cerebro.registros.find((r) => r.id === d.id);
-    return alterarRegistro(d.id, { situacao: registro.situacao === "aberto" ? "resolvido" : "aberto" });
-  },
-  "remover-registro": async (d) => {
-    await api(`/api/projetos/${estado.atual}/cerebro/${d.id}`, { metodo: "DELETE" });
-    await carregarAba();
-  },
-  "filtrar-cerebro": (d) => {
-    estado.filtroCerebro.tipo = d.tipo;
-    renderCerebro();
-  },
-  "ir-execucao": async (d) => {
-    estado.aba = "execucoes";
-    estado.aberta = d.id;
-    renderProjeto();
-    await carregarAba();
-  },
   "abrir-execucao": (d) => {
     estado.aberta = d.id;
     renderExecucoes();
@@ -1075,23 +698,8 @@ document.addEventListener("click", (evento) => {
   tentar(acao)(alvo.dataset, alvo);
 });
 
-document.addEventListener("input", (evento) => {
-  const filtroCerebro = evento.target.closest("[data-filtro-cerebro]");
-  if (filtroCerebro) {
-    estado.filtroCerebro[filtroCerebro.dataset.filtroCerebro] = filtroCerebro.value;
-    $("#lista-cerebro").innerHTML = listaCerebro();
-    return;
-  }
-  const campo = evento.target.closest("[data-filtro]");
-  if (!campo) return;
-  estado.filtroIssues[campo.dataset.filtro] = campo.value;
-  if (campo.tagName === "INPUT") {
-    $("#lista-issues").innerHTML = listaIssues(estado.github?.issues || []);
-    $("#contador-issues").textContent = contagemIssues(estado.github?.issues || []);
-  } else {
-    renderIssues();
-  }
-});
+document.addEventListener("input", aoFiltrarIssues);
+document.addEventListener("input", aoFiltrarCerebro);
 
 document.addEventListener("change", (evento) => {
   const alvo = evento.target.closest("[data-acao='trocar-executor']");
@@ -1116,3 +724,5 @@ setInterval(
 );
 
 tentar(carregarEstado)();
+
+export { carregarAba, renderFluxo, renderProjeto, responsavel };
