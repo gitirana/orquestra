@@ -372,7 +372,7 @@ function dialogoProjeto(projeto) {
   const github = p.projeto_github || { dono: "", numero: "" };
   abrirDialogo(
     `<h3>${projeto ? "Editar projeto" : "Novo projeto"}</h3>
-    <label>Pasta local<div class="botoes" style="flex-wrap:nowrap"><input name="caminho" required value="${esc(p.caminho)}" placeholder="C:\\Users\\voce\\Projetos\\app"><button type="button" data-acao="detectar">Detectar</button></div></label>
+    <label>Pasta local<div class="botoes" style="flex-wrap:nowrap"><input name="caminho" required value="${esc(p.caminho)}" placeholder="C:\\Users\\voce\\Projetos\\app"><button type="button" data-acao="escolher-pasta">Procurar…</button><button type="button" data-acao="detectar">Detectar</button></div></label>
     <div class="linha"><label>Nome<input name="nome" required value="${esc(p.nome)}"></label><label>Repositório GitHub (dono/nome)<input name="repositorio" value="${esc(p.repositorio)}"></label></div>
     <div class="linha-3"><label>GitHub Project: dono<input name="github_dono" value="${esc(github.dono)}"></label><label>GitHub Project: número<input name="github_numero" value="${esc(github.numero)}"></label><label>rotas.json (relativo)<input name="rotas" value="${esc(p.rotas)}" placeholder="scripts/ia/rotas.json"></label></div>
     <label>Links do workflow</label>
@@ -571,6 +571,21 @@ const acoes = {
     for (const campo of ["nome", "repositorio", "rotas"]) if (!form.elements[campo].value && dados[campo]) form.elements[campo].value = dados[campo];
     if (!form.elements.github_dono.value && dados.repositorio) form.elements.github_dono.value = dados.repositorio.split("/")[0];
     aviso(dados.repositorio ? `Encontrado ${dados.repositorio}` : "Pasta sem remoto do GitHub");
+  },
+  "escolher-pasta": async (d, botao) => {
+    const form = $("#formulario");
+    const rotulo = botao.textContent;
+    botao.disabled = true;
+    botao.textContent = "Escolha a pasta na janela aberta…";
+    try {
+      const { caminho } = await api(`/api/escolher-pasta?inicial=${encodeURIComponent(form.elements.caminho.value)}`);
+      if (!caminho) return;
+      form.elements.caminho.value = caminho;
+      await acoes.detectar();
+    } finally {
+      botao.disabled = false;
+      botao.textContent = rotulo;
+    }
   },
   "adicionar-linha": () => $("#links").insertAdjacentHTML("beforeend", linhaLink()),
   "remover-linha": (d, alvo) => alvo.closest(".par").remove(),

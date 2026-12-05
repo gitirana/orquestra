@@ -55,6 +55,11 @@ def detectar(corpo, consulta):
     return armazenamento.detectar(consulta.get("caminho", [""])[0])
 
 
+@rota("GET", "/api/escolher-pasta")
+def escolher_pasta(corpo, consulta):
+    return armazenamento.escolher_pasta(consulta.get("inicial", [""])[0])
+
+
 @rota("GET", "/api/projetos/(\\w+)/fluxo")
 def fluxo(corpo, consulta, identificador):
     return rotas.fases(_projeto(identificador))

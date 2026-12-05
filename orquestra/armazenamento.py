@@ -1,6 +1,8 @@
 import json
 import os
 import re
+import subprocess
+import sys
 import threading
 import uuid
 from pathlib import Path
@@ -123,6 +125,34 @@ def salvar_projeto(dados):
 def remover_projeto(identificador):
     with _trava:
         _gravar("projetos.json", [p for p in projetos() if p["id"] != identificador])
+
+
+SELETOR_DE_PASTA = (
+    "import sys, tkinter\n"
+    "from tkinter import filedialog\n"
+    "raiz = tkinter.Tk()\n"
+    "raiz.withdraw()\n"
+    "raiz.attributes('-topmost', True)\n"
+    "escolhida = filedialog.askdirectory(parent=raiz, initialdir=sys.argv[1] or None, mustexist=True,\n"
+    "                                    title='Escolha a pasta do projeto')\n"
+    "print(escolhida or '', end='')\n"
+)
+
+
+def escolher_pasta(inicial=""):
+    if not inicial:
+        caminhos = [Path(p["caminho"]) for p in projetos() if Path(p["caminho"]).is_dir()]
+        inicial = str(caminhos[-1].parent) if caminhos else str(Path.home())
+    try:
+        resultado = subprocess.run([sys.executable, "-c", SELETOR_DE_PASTA, inicial], capture_output=True, text=True,
+                                   encoding="utf-8", errors="replace", timeout=900,
+                                   creationflags=processos.SEM_JANELA)
+    except subprocess.TimeoutExpired:
+        return {"caminho": ""}
+    if resultado.returncode != 0:
+        raise ValueError("Não foi possível abrir o seletor de pastas (o Python precisa do tkinter)")
+    escolhida = resultado.stdout.strip()
+    return {"caminho": str(Path(escolhida)) if escolhida else ""}
 
 
 def detectar(caminho):
