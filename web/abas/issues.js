@@ -1,7 +1,9 @@
-import { $, esc, normalizar } from "./base.js";
-import { estado, responsavel } from "./app.js";
+import { $, esc } from "../nucleo/dom.js";
+import { FILTRO_ISSUES_PADRAO, estado, faseDoFluxo } from "../nucleo/estado.js";
+import { normalizar } from "../nucleo/formato.js";
+import { linkExterno } from "../componentes/links.js";
+import { responsavel } from "../componentes/responsavel.js";
 
-export const FILTRO_PADRAO = { busca: "", rotulo: "", responsavel: "", situacao: "", agrupar: "status" };
 const PROXIMAS = [
   ["desbloquear", "Desbloquear"],
   ["corrigir", "Corrigir PR"],
@@ -87,7 +89,7 @@ export function filtrosIssues(issues) {
         <option value="proxima" ${f.agrupar === "proxima" ? "selected" : ""}>Agrupar por próxima ação</option>
         <option value="nenhum" ${f.agrupar === "nenhum" ? "selected" : ""}>Sem agrupar</option>
       </select>
-      ${Object.keys(FILTRO_PADRAO).some((k) => k !== "agrupar" && f[k]) ? `<button class="mini" data-acao="limpar-filtros">Limpar</button>` : ""}
+      ${Object.keys(FILTRO_ISSUES_PADRAO).some((k) => k !== "agrupar" && f[k]) ? `<button class="mini" data-acao="limpar-filtros">Limpar</button>` : ""}
     </div>`;
 }
 
@@ -116,7 +118,7 @@ function renderIssues() {
 }
 
 function cartaoIssue(issue) {
-  const temTarefa = estado.fluxo?.fases.some((f) => f.nome === "tarefa");
+  const temTarefa = Boolean(faseDoFluxo("tarefa"));
   return `
     <div class="cartao">
       <div class="cartao-titulo">${esc(issue.titulo)}</div>
@@ -131,7 +133,7 @@ function cartaoIssue(issue) {
       <div class="responsavel">
         <div class="quem">${responsavel(faseDaIssue(issue), issue.numero)}</div>
         <div class="botoes">
-          <a class="botao mini" href="${esc(issue.url)}" target="_blank" rel="noopener">Abrir</a>
+          ${linkExterno(issue.url, "Abrir", "botao mini")}
           ${temTarefa && !issue.pr ? `<button class="mini" data-acao="iniciar-tarefa" data-numero="${issue.numero}">Iniciar no fluxo</button>` : ""}
           <button class="mini primario" data-acao="delegar" data-tipo="issue" data-numero="${issue.numero}">Delegar</button>
         </div>
@@ -151,7 +153,7 @@ export function aoFiltrarIssues(evento) {
 
 export const ACOES_ISSUES = {
   "limpar-filtros": () => {
-    estado.filtroIssues = { ...FILTRO_PADRAO, agrupar: estado.filtroIssues.agrupar };
+    estado.filtroIssues = { ...FILTRO_ISSUES_PADRAO, agrupar: estado.filtroIssues.agrupar };
     renderIssues();
   },
 };

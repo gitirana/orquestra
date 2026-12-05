@@ -1,0 +1,35 @@
+export const FILTRO_ISSUES_PADRAO = { busca: "", rotulo: "", responsavel: "", situacao: "", agrupar: "status" };
+export const FILTRO_CEREBRO_PADRAO = { tipo: "", situacao: "aberto", busca: "" };
+
+function estadoDoProjeto() {
+  return {
+    fluxo: null,
+    github: null,
+    aberta: null,
+    cerebro: null,
+    uso: null,
+    alvoFluxo: "",
+    progresso: {},
+    filtroIssues: { ...FILTRO_ISSUES_PADRAO },
+    filtroCerebro: { ...FILTRO_CEREBRO_PADRAO },
+  };
+}
+
+export const estado = {
+  projetos: [],
+  agentes: {},
+  tarefas: {},
+  atual: null,
+  aba: "visao",
+  execucoes: [],
+  cursor: 0,
+  ...estadoDoProjeto(),
+};
+
+export function trocarProjeto(id) {
+  Object.assign(estado, estadoDoProjeto(), { atual: id });
+}
+
+export const projetoAtual = () => estado.projetos.find((p) => p.id === estado.atual);
+export const rodando = () => estado.execucoes.filter((e) => e.status === "rodando");
+export const faseDoFluxo = (nome) => estado.fluxo?.fases.find((f) => f.nome === nome);
