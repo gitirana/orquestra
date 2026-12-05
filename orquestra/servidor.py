@@ -11,6 +11,7 @@ from . import armazenamento, cerebro, detector, execucoes, github, processos, pr
 WEB = Path(__file__).resolve().parent.parent / "web"
 TOKEN = secrets.token_urlsafe(24)
 HOSTS = {"127.0.0.1", "localhost"}
+TIPOS_ESTATICOS = {".js": "text/javascript", ".css": "text/css", ".html": "text/html"}
 ROTAS = []
 
 
@@ -253,5 +254,5 @@ class Manipulador(BaseHTTPRequestHandler):
         arquivo = (WEB / caminho.removeprefix("/web/")).resolve()
         if WEB not in arquivo.parents or not arquivo.is_file():
             return self._enviar(404, {"erro": "Não encontrado"})
-        tipo = mimetypes.guess_type(arquivo.name)[0] or "application/octet-stream"
+        tipo = TIPOS_ESTATICOS.get(arquivo.suffix) or mimetypes.guess_type(arquivo.name)[0] or "application/octet-stream"
         return self._enviar(200, arquivo.read_bytes(), f"{tipo}; charset=utf-8")

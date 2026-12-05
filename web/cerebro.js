@@ -1,4 +1,7 @@
-const FILTRO_CEREBRO = { tipo: "", situacao: "aberto", busca: "" };
+import { $, abrirDialogo, api, esc, normalizar, tempoRelativo } from "./base.js";
+import { carregarAba, estado, renderProjeto } from "./app.js";
+
+export const FILTRO_CEREBRO = { tipo: "", situacao: "aberto", busca: "" };
 
 function htmlFonte(fonte) {
   if (fonte.tipo === "execucao") return `<button class="chip" data-acao="ir-execucao" data-id="${esc(fonte.id)}">${esc(fonte.texto)}</button>`;
@@ -46,7 +49,7 @@ function listaCerebro() {
     .join("");
 }
 
-function renderCerebro() {
+export function renderCerebro() {
   const c = estado.cerebro || { tipos: {}, registros: [] };
   const f = estado.filtroCerebro;
   const abertos = (tipo) => c.registros.filter((r) => r.tipo === tipo && r.situacao === "aberto").length;
@@ -95,14 +98,14 @@ async function alterarRegistro(id, mudanca) {
   await carregarAba();
 }
 
-function aoFiltrarCerebro(evento) {
+export function aoFiltrarCerebro(evento) {
   const campo = evento.target.closest("[data-filtro-cerebro]");
   if (!campo) return;
   estado.filtroCerebro[campo.dataset.filtroCerebro] = campo.value;
   $("#lista-cerebro").innerHTML = listaCerebro();
 }
 
-const ACOES_CEREBRO = {
+export const ACOES_CEREBRO = {
   "novo-registro": () => dialogoRegistro(null),
   "editar-registro": (d) => dialogoRegistro(estado.cerebro.registros.find((r) => r.id === d.id)),
   "alternar-registro": (d) => {

@@ -1,4 +1,7 @@
-const FILTRO_PADRAO = { busca: "", rotulo: "", responsavel: "", situacao: "", agrupar: "status" };
+import { $, esc, normalizar } from "./base.js";
+import { estado, responsavel } from "./app.js";
+
+export const FILTRO_PADRAO = { busca: "", rotulo: "", responsavel: "", situacao: "", agrupar: "status" };
 const PROXIMAS = [
   ["desbloquear", "Desbloquear"],
   ["corrigir", "Corrigir PR"],
@@ -67,7 +70,7 @@ function opcoesFiltro(lista, atual, primeira) {
   return [["", primeira], ...lista].map(([valor, rotulo]) => `<option value="${esc(valor)}" ${valor === atual ? "selected" : ""}>${esc(rotulo)}</option>`).join("");
 }
 
-function filtrosIssues(issues) {
+export function filtrosIssues(issues) {
   const f = estado.filtroIssues;
   const unicos = (lista) => [...new Set(lista)].sort((a, b) => a.localeCompare(b, "pt-BR")).map((v) => [v, v]);
   const rotulos = unicos(issues.flatMap((i) => i.rotulos));
@@ -88,7 +91,7 @@ function filtrosIssues(issues) {
     </div>`;
 }
 
-function listaIssues(issues) {
+export function listaIssues(issues) {
   const filtradas = filtrarIssues(issues, estado.filtroIssues);
   if (!filtradas.length) return `<div class="vazio">${issues.length ? "Nenhuma issue com esses filtros" : "Nenhuma issue aberta"}</div>`;
   return agruparIssues(filtradas, estado.filtroIssues.agrupar)
@@ -96,7 +99,7 @@ function listaIssues(issues) {
     .join("");
 }
 
-function contagemIssues(issues) {
+export function contagemIssues(issues) {
   const visiveis = filtrarIssues(issues, estado.filtroIssues).length;
   const bloqueadas = issues.filter((i) => i.bloqueio.bloqueada).length;
   return `${visiveis === issues.length ? issues.length : `${visiveis} de ${issues.length}`}${bloqueadas ? ` · ${bloqueadas} bloqueada${bloqueadas > 1 ? "s" : ""}` : ""}`;
@@ -136,7 +139,7 @@ function cartaoIssue(issue) {
     </div>`;
 }
 
-function aoFiltrarIssues(evento) {
+export function aoFiltrarIssues(evento) {
   const campo = evento.target.closest("[data-filtro]");
   if (!campo) return;
   estado.filtroIssues[campo.dataset.filtro] = campo.value;
@@ -146,7 +149,7 @@ function aoFiltrarIssues(evento) {
   $("#contador-issues").textContent = contagemIssues(issues);
 }
 
-const ACOES_ISSUES = {
+export const ACOES_ISSUES = {
   "limpar-filtros": () => {
     estado.filtroIssues = { ...FILTRO_PADRAO, agrupar: estado.filtroIssues.agrupar };
     renderIssues();

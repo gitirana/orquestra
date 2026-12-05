@@ -1,4 +1,9 @@
-const estado = {
+import { $, $$, abrirDialogo, api, aviso, esc, normalizar, numero, tempoRelativo, tentar } from "./base.js";
+import { ACOES_CEREBRO, FILTRO_CEREBRO, aoFiltrarCerebro, renderCerebro } from "./cerebro.js";
+import { ACOES_ETAPAS, htmlRegras } from "./etapas.js";
+import { ACOES_ISSUES, FILTRO_PADRAO, aoFiltrarIssues, contagemIssues, filtrosIssues, listaIssues } from "./issues.js";
+
+export const estado = {
   projetos: [],
   agentes: {},
   tarefas: {},
@@ -17,57 +22,13 @@ const estado = {
   filtroCerebro: { ...FILTRO_CEREBRO },
 };
 
-const $ = (seletor, raiz = document) => raiz.querySelector(seletor);
-const $$ = (seletor, raiz = document) => [...raiz.querySelectorAll(seletor)];
-const esc = (valor) => String(valor ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const normalizar = (texto) => String(texto ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-const numero = (valor) => Number(valor || 0).toLocaleString("pt-BR");
 const ABAS = [["visao", "Visão geral"], ["cerebro", "Cérebro"], ["fluxo", "Fluxo"], ["execucoes", "Execuções"], ["uso", "Uso"]];
 const ICONE_PASTA = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`;
 const ICONE_DETECTAR = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>`;
 const REVISAO = { APPROVED: ["aprovado", "ok"], CHANGES_REQUESTED: ["mudanças pedidas", "falhou"], REVIEW_REQUIRED: ["aguardando revisão", "pendente"] };
 
-async function api(caminho, opcoes = {}) {
-  const resposta = await fetch(caminho, {
-    method: opcoes.metodo || "GET",
-    headers: { "Content-Type": "application/json", "X-Orquestra-Token": window.TOKEN },
-    body: opcoes.corpo === undefined ? undefined : JSON.stringify(opcoes.corpo),
-  });
-  const dados = await resposta.json().catch(() => ({}));
-  if (!resposta.ok) throw Object.assign(new Error(dados.erro || resposta.statusText), { status: resposta.status });
-  return dados;
-}
-
-let temporizadorAviso;
-function aviso(texto, erro = false) {
-  const caixa = $("#aviso");
-  caixa.textContent = texto;
-  caixa.className = erro ? "erro" : "";
-  caixa.hidden = false;
-  clearTimeout(temporizadorAviso);
-  temporizadorAviso = setTimeout(() => (caixa.hidden = true), erro ? 7000 : 4000);
-}
-
-function tentar(funcao) {
-  return async (...argumentos) => {
-    try {
-      return await funcao(...argumentos);
-    } catch (erro) {
-      aviso(erro.message, true);
-    }
-  };
-}
-
 const projetoAtual = () => estado.projetos.find((p) => p.id === estado.atual);
 const rodando = () => estado.execucoes.filter((e) => e.status === "rodando");
-
-function tempoRelativo(segundos) {
-  const diferenca = Date.now() / 1000 - segundos;
-  if (diferenca < 60) return "agora";
-  if (diferenca < 3600) return `há ${Math.floor(diferenca / 60)} min`;
-  if (diferenca < 86400) return `há ${Math.floor(diferenca / 3600)} h`;
-  return `há ${Math.floor(diferenca / 86400)} d`;
-}
 
 function duracao(execucao) {
   const total = Math.round((execucao.fim || Date.now() / 1000) - execucao.inicio);
@@ -269,60 +230,6 @@ function renderFluxo() {
       .join("")}`;
 }
 
-const STATUS_ETAPA = { pendente: ["pendente", ""], bloqueada: ["bloqueada", "falhou"], concluida: ["concluída", "ok"], aprovada: ["aprovada", "ok"] };
-
-function htmlRegras(fase) {
-  const p = estado.progresso[fase.nome] || { status: "pendente", pendentes: [], criterios: [] };
-  const [rotulo, classe] = STATUS_ETAPA[p.status] || [p.status, ""];
-  const aguardando = fase.aprovacao && p.status === "concluida";
-  const dados = `data-fase="${esc(fase.nome)}"`;
-  if (!fase.depende.length && !fase.criterios.length && !fase.aprovacao && p.status === "pendente") {
-    return `<div class="regras"><div class="botoes"><button class="mini" data-acao="regras-etapa" ${dados}>Regras</button></div></div>`;
-  }
-  return `
-    <div class="regras">
-      <div class="selos">
-        <span class="selo ${classe}">${esc(rotulo)}${aguardando ? " · aguardando aprovação" : ""}</span>
-        ${fase.aprovacao ? `<span class="selo info">pede aprovação</span>` : ""}
-        ${fase.depende.map((d) => `<span class="selo ${p.pendentes.includes(d) ? "alerta" : ""}">depois de ${esc(d)}</span>`).join("")}
-      </div>
-      ${p.criterios.length ? `<ul class="criterios">${p.criterios.map((c) => `<li><label class="check"><input type="checkbox" data-acao="criterio" ${dados} data-criterio="${esc(c.texto)}" ${c.ok ? "checked" : ""} ${p.status === "pendente" || p.status === "bloqueada" ? "" : "disabled"}> ${esc(c.texto)}</label></li>`).join("")}</ul>` : ""}
-      <div class="botoes">
-        ${p.status === "pendente" || p.status === "bloqueada" ? `<button class="mini" data-acao="etapa" data-operacao="concluir" ${dados} ${p.pode_concluir ? "" : "disabled"} title="${p.pendentes.length ? `Conclua antes: ${esc(p.pendentes.join(", "))}` : "Marque todos os critérios"}">Concluir</button>` : ""}
-        ${p.pode_aprovar ? `<button class="mini primario" data-acao="etapa" data-operacao="aprovar" ${dados}>Aprovar</button>` : ""}
-        ${p.status === "concluida" || p.status === "aprovada" ? `<button class="mini" data-acao="etapa" data-operacao="reabrir" ${dados}>Reabrir</button>` : ""}
-        <button class="mini" data-acao="regras-etapa" ${dados}>Regras</button>
-      </div>
-    </div>`;
-}
-
-async function alterarEtapa(fase, operacao, extra = {}) {
-  estado.progresso = await api(`/api/projetos/${estado.atual}/progresso`, { metodo: "POST", corpo: { alvo: estado.alvoFluxo, acao: fase, operacao, ...extra } });
-  renderFluxo();
-}
-
-function dialogoRegras(nome) {
-  const fase = estado.fluxo.fases.find((f) => f.nome === nome);
-  const outras = estado.fluxo.fases.filter((f) => f.nome !== nome);
-  abrirDialogo(
-    `<h3>Regras da etapa ${esc(nome)}</h3>
-    <div class="campo"><span class="rotulo-campo">Só pode rodar depois de</span>
-      <div class="opcoes-dependencia">${outras.map((f) => `<label class="check"><input type="checkbox" name="depende" value="${esc(f.nome)}" ${fase.depende.includes(f.nome) ? "checked" : ""}> ${esc(f.nome)}</label>`).join("") || `<span class="dica">Não há outras etapas</span>`}</div>
-    </div>
-    <label>Critérios de conclusão <span class="dica">um por linha</span><textarea name="criterios" rows="4" placeholder="Testes passam&#10;PR aberto com descrição">${esc(fase.criterios.join("\n"))}</textarea></label>
-    <label class="check"><input type="checkbox" name="aprovacao" ${fase.aprovacao ? "checked" : ""}> Pede aprovação do autor depois de concluída</label>
-    <p class="dica">Fica gravado no rotas.json (chaves <code>depende</code>, <code>criterios</code> e <code>aprovacao</code>), que o fluxo.py ignora.</p>
-    <div class="rodape-dialogo"><div class="direita"><button type="button" data-acao="fechar">Cancelar</button><button class="primario">Salvar</button></div></div>`,
-    async (form) => {
-      estado.fluxo = await api(`/api/projetos/${estado.atual}/fluxo/regras`, {
-        metodo: "PUT",
-        corpo: { acao: nome, depende: $$("input[name=depende]:checked", form).map((i) => i.value), criterios: form.elements.criterios.value.split("\n"), aprovacao: form.elements.aprovacao.checked },
-      });
-      return () => carregarAba();
-    },
-  );
-}
-
 function resumoUso(uso) {
   if (!uso) return "";
   if (uso.entrada !== undefined) {
@@ -404,33 +311,6 @@ async function renderUsoGeral() {
   renderLateral();
   const uso = await api("/api/uso");
   $("#principal").innerHTML = `<header class="cabecalho"><div><h1>Uso geral</h1><div class="sub">Todas as delegações feitas pelo app, em todos os projetos</div></div></header><br>${tabelaUso(uso)}`;
-}
-
-function abrirDialogo(html, aoEnviar, aoAbrir) {
-  const dialogo = $("#dialogo");
-  const formulario = $("#formulario");
-  formulario.innerHTML = html;
-  let enviando = false;
-  formulario.onsubmit = async (evento) => {
-    evento.preventDefault();
-    if (enviando) return;
-    enviando = true;
-    const botoes = $$("button:not([type=button])", formulario);
-    botoes.forEach((b) => (b.disabled = true));
-    try {
-      const depois = await aoEnviar(formulario);
-      if (depois === false) return;
-      dialogo.close();
-      if (typeof depois === "function") tentar(depois)();
-    } catch (erro) {
-      aviso(erro.message, true);
-    } finally {
-      enviando = false;
-      botoes.forEach((b) => (b.disabled = false));
-    }
-  };
-  dialogo.showModal();
-  if (aoAbrir) aoAbrir(formulario);
 }
 
 function linhaLink(link = { rotulo: "", url: "" }, automatico = false) {
@@ -685,6 +565,7 @@ async function rodarAcao(acao, argumentos, simular, forcar = false, alvo = estad
 const acoes = {
   ...ACOES_ISSUES,
   ...ACOES_CEREBRO,
+  ...ACOES_ETAPAS,
   "novo-projeto": () => dialogoProjeto(null),
   "editar-projeto": () => dialogoProjeto(projetoAtual()),
   selecionar: (d) => selecionar(d.id),
@@ -700,13 +581,6 @@ const acoes = {
   "recarregar-fluxo": () => carregarAba(true),
   delegar: (d) => dialogoDelegar(d.tipo, d.numero),
   "iniciar-tarefa": (d) => dialogoIniciarTarefa(d.numero),
-  "acompanhar-alvo": () => {
-    estado.alvoFluxo = $("#alvo-fluxo").value.trim().replace(/^#/, "");
-    return carregarAba();
-  },
-  etapa: (d) => alterarEtapa(d.fase, d.operacao),
-  criterio: (d, alvo) => alterarEtapa(d.fase, "criterio", { criterio: d.criterio, valor: alvo.checked }),
-  "regras-etapa": (d) => dialogoRegras(d.fase),
   "abrir-execucao": (d) => {
     estado.aberta = d.id;
     renderExecucoes();
@@ -850,3 +724,5 @@ setInterval(
 );
 
 tentar(carregarEstado)();
+
+export { carregarAba, renderFluxo, renderProjeto, responsavel };
