@@ -1,6 +1,6 @@
 import threading
 
-from .. import processos
+from .. import erros, processos
 from . import historico
 from .cadeia import montar_cadeia, montar_comando
 from .executor import rodar_agente, rodar_comando
@@ -46,7 +46,7 @@ def iniciar_comando(projeto, titulo, comando):
 def cancelar(identificador):
     execucao = _ativa(identificador)
     if not execucao or execucao.status != RODANDO:
-        raise ValueError("Execução não está rodando")
+        raise erros.Conflito("Execução não está rodando")
     execucao.cancelada = True
     processos.encerrar(execucao.processo)
     return execucao.resumo()
@@ -68,7 +68,7 @@ def detalhe(identificador, desde=0):
         return {**execucao.resumo(), "linhas": execucao.linhas_desde(desde), "proximo": execucao.proximo}
     resumo = historico.registro(identificador)
     if not resumo:
-        raise ValueError("Execução não encontrada")
+        raise erros.NaoEncontrado("Execução não encontrada")
     linhas = historico.linhas_do_log(identificador)
     return {**resumo, "linhas": linhas[desde:], "proximo": len(linhas)}
 

@@ -7,7 +7,8 @@ from unittest import mock
 
 import apoio
 
-from orquestra import armazenamento, cerebro, gh, github, progresso, projetos, rotas, servidor, tarefas, triagem
+from orquestra import armazenamento, cerebro, gh, github, processos, progresso, projetos, rotas, servidor, tarefas, triagem
+from orquestra.api import Requisicao
 
 FLUXO = textwrap.dedent('''
     FERRAMENTAS = "Read"
@@ -30,6 +31,11 @@ ROTAS = {
         "entregar": {"descricao": "E", "argumentos": ["issue"], "encadeia": [["spec", "{issue}"], ["confirmar", "?"]]},
     }
 }
+
+
+def chamar(metodo, caminho, corpo=None):
+    tratar, grupos = servidor.ROTEADOR.encontrar(metodo, caminho)
+    return tratar(Requisicao(corpo or {}), *grupos)
 
 
 def criar_projeto(quebra="\n"):
@@ -224,19 +230,18 @@ class TesteEtapas(unittest.TestCase):
         pid = self.projeto["id"]
         rotas.definir_regras(self.projeto, "tarefa", ["spec"], [], False)
         progresso.alterar(pid, self.fases(), "12", "spec", "concluir")
-        rodar = lambda issue: servidor.rodar_acao({"acao": "tarefa", "argumentos": [issue, "feat", "x"], "alvo": ""}, {}, pid)
-        with mock.patch.object(servidor.processos, "abrir_terminal", return_value="ok") as terminal:
-            self.assertTrue(rodar("12")["terminal"])
-            with self.assertRaises(servidor.ErroHttp) as erro:
-                rodar("13")
+        corpo = lambda issue: {"acao": "tarefa", "argumentos": [issue, "feat", "x"], "alvo": ""}
+        with mock.patch.object(processos, "abrir_terminal", return_value="ok") as terminal:
+            self.assertTrue(chamar("POST", f"/api/projetos/{pid}/fluxo/rodar", corpo("12"))["terminal"])
+            with self.assertRaises(progresso.DependenciaPendente):
+                chamar("POST", f"/api/projetos/{pid}/fluxo/rodar", corpo("13"))
         self.assertEqual(terminal.call_count, 1)
-        self.assertEqual(erro.exception.status, 409)
 
     def test_remover_projeto_apaga_cerebro_e_progresso(self):
         pid = self.projeto["id"]
         cerebro.salvar(pid, {"tipo": "risco", "titulo": "x"})
         progresso.alterar(self.projeto["id"], self.fases(), "1", "tarefa", "reabrir")
-        servidor.remover_projeto({}, {}, pid)
+        chamar("DELETE", f"/api/projetos/{pid}")
         self.assertFalse(armazenamento.caminho(f"cerebro/{pid}.json").exists())
         self.assertFalse(armazenamento.caminho(f"progresso/{pid}.json").exists())
 
