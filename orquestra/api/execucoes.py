@@ -1,10 +1,16 @@
-from .. import cerebro, execucoes, tarefas
-from .roteador import projeto_ou_404
+from .. import cerebro, execucoes, resumos, tarefas
+from .roteador import inteiro_ou_nada, projeto_ou_404
 
 
-def _prompt_com_cerebro(prompt, projeto, alvo):
-    contexto = cerebro.contexto(projeto["id"], alvo.get("numero"))
-    return "\n\n".join(p for p in (prompt, contexto) if p)
+def prompt_completo(prompt, corpo, projeto_id, numero):
+    partes = [prompt]
+    if corpo.get("cerebro"):
+        partes.append(cerebro.contexto(projeto_id, numero))
+    if corpo.get("resumos"):
+        partes.append(resumos.contexto(projeto_id, numero))
+    if corpo.get("resumir", True):
+        partes.append(resumos.INSTRUCAO)
+    return "\n\n".join(p for p in partes if p)
 
 
 def _titulo(tarefa, alvo):
@@ -19,8 +25,7 @@ def registrar(roteador):
         projeto = projeto_ou_404(identificador)
         alvo = corpo.get("alvo") or {}
         prompt, modo = tarefas.montar_prompt(corpo["tarefa"], alvo, corpo.get("extra"))
-        if corpo.get("cerebro"):
-            prompt = _prompt_com_cerebro(prompt, projeto, alvo)
+        prompt = prompt_completo(prompt, corpo, projeto["id"], alvo.get("numero"))
         cadeia = execucoes.montar_cadeia(corpo["agente"], corpo.get("modelo"), corpo.get("fallback", True))
         return execucoes.iniciar_agente(projeto, _titulo(corpo["tarefa"], alvo), alvo, cadeia, prompt, modo)
 
@@ -35,6 +40,22 @@ def registrar(roteador):
     @roteador.rota("POST", r"/api/execucoes/(\w+)/cancelar")
     def cancelar(requisicao, identificador):
         return execucoes.cancelar(identificador)
+
+    @roteador.rota("GET", r"/api/projetos/(\w+)/resumos")
+    def listar_resumos(requisicao, identificador):
+        projeto_ou_404(identificador)
+        return {"campos": resumos.CAMPOS, "resumos": resumos.listar(identificador)}
+
+    @roteador.rota("GET", r"/api/projetos/(\w+)/resumos/contexto")
+    def contexto_resumos(requisicao, identificador):
+        projeto_ou_404(identificador)
+        return {"texto": resumos.contexto(identificador, inteiro_ou_nada(requisicao.parametro("numero"))),
+                "instrucao": resumos.INSTRUCAO}
+
+    @roteador.rota("PUT", r"/api/projetos/(\w+)/resumos/(\w+)")
+    def editar_resumo(requisicao, identificador, execucao):
+        projeto_ou_404(identificador)
+        return resumos.editar(identificador, execucao, requisicao.corpo)
 
     @roteador.rota("GET", "/api/uso")
     def uso(requisicao):

@@ -2,7 +2,7 @@ import re
 import time
 from collections import deque
 
-from .. import agentes, processos
+from .. import agentes, processos, resumos
 from . import historico
 from .cadeia import montar_comando
 from .interpretador import interpretar
@@ -102,3 +102,4 @@ def rodar_comando(execucao, comando):
 def _finalizar(execucao, status):
     execucao.encerrar(status)
     historico.gravar(execucao)
+    resumos.registrar(execucao.resumo(), execucao.linhas)

@@ -1,4 +1,4 @@
-from .. import agentes, cerebro, detector, progresso, projetos, seletor_pasta, tarefas
+from .. import agentes, cerebro, detector, progresso, projetos, resumos, seletor_pasta, tarefas
 
 
 def registrar(roteador):
@@ -15,6 +15,7 @@ def registrar(roteador):
         projetos.remover(identificador)
         cerebro.remover_tudo(identificador)
         progresso.remover_tudo(identificador)
+        resumos.remover_tudo(identificador)
         return {"ok": True}
 
     @roteador.rota("GET", "/api/detectar")

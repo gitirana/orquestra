@@ -4,6 +4,7 @@ import { estado, rodando } from "../nucleo/estado.js";
 import { duracao, numero, tempoRelativo } from "../nucleo/formato.js";
 import { aviso } from "../nucleo/aviso.js";
 import { renderAbaAtual, renderLateral } from "../nucleo/navegacao.js";
+import { carregarResumos, cartaoResumo, resumoDaExecucao } from "../componentes/resumo.js";
 
 const MARGEM_ROLAGEM = 30;
 
@@ -31,6 +32,7 @@ function painelLog(aberta) {
       <div><strong>${esc(aberta.titulo)}</strong><div class="meta"><span>${esc(aberta.agente)}</span><span id="status-aberta">${esc(aberta.status)}</span><span id="uso-aberta">${esc(resumoUso(aberta.uso))}</span></div></div>
       ${aberta.status === "rodando" ? `<button class="mini perigo" data-acao="cancelar-execucao" data-id="${aberta.id}">Cancelar</button>` : ""}
     </div>
+    ${resumoDaExecucao(aberta.id) ? cartaoResumo(resumoDaExecucao(aberta.id)) : ""}
     <pre id="log"></pre>`;
 }
 
@@ -63,6 +65,7 @@ async function acompanharExecucao() {
   const indice = estado.execucoes.findIndex((e) => e.id === id);
   if (indice >= 0 && estado.execucoes[indice].status !== dados.status) {
     estado.execucoes[indice] = { ...estado.execucoes[indice], ...dados, linhas: undefined };
+    await carregarResumos(estado.atual);
     renderLateral();
     renderExecucoes();
   }
@@ -79,7 +82,7 @@ export async function acompanharRodando() {
   if (estado.aba === "execucoes" && aberta?.status === "rodando" && !rodando().some((e) => e.id === estado.aberta)) renderExecucoes();
 }
 
-export const ABA_EXECUCOES = { id: "execucoes", rotulo: "Execuções", render: renderExecucoes };
+export const ABA_EXECUCOES = { id: "execucoes", rotulo: "Execuções", carregar: carregarResumos, render: renderExecucoes };
 
 export const ACOES_EXECUCOES = {
   "abrir-execucao": (d) => {
