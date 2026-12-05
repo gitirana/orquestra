@@ -184,6 +184,17 @@ class TesteGithubETarefas(unittest.TestCase):
             tarefas.montar_prompt("livre", {}, " ")
 
 
+class TesteProjetos(unittest.TestCase):
+    def test_nao_cadastra_a_mesma_pasta_ou_repositorio_duas_vezes(self):
+        pasta = tempfile.mkdtemp()
+        primeiro = armazenamento.salvar_projeto({"nome": "a", "caminho": pasta, "repositorio": "dono/repo-unico"})
+        with self.assertRaises(ValueError):
+            armazenamento.salvar_projeto({"nome": "b", "caminho": pasta + "/"})
+        with self.assertRaises(ValueError):
+            armazenamento.salvar_projeto({"nome": "c", "caminho": tempfile.mkdtemp(), "repositorio": "Dono/Repo-Unico"})
+        self.assertEqual(armazenamento.salvar_projeto({**primeiro, "nome": "a2"})["nome"], "a2")
+
+
 class TesteDetector(unittest.TestCase):
     def test_detecta_ferramentas_links_e_notas_sem_github(self):
         raiz = Path(tempfile.mkdtemp())

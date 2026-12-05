@@ -357,10 +357,25 @@ function abrirDialogo(html, aoEnviar, aoAbrir) {
   const dialogo = $("#dialogo");
   const formulario = $("#formulario");
   formulario.innerHTML = html;
-  formulario.onsubmit = tentar(async (evento) => {
+  let enviando = false;
+  formulario.onsubmit = async (evento) => {
     evento.preventDefault();
-    if ((await aoEnviar(formulario)) !== false) dialogo.close();
-  });
+    if (enviando) return;
+    enviando = true;
+    const botoes = $$("button:not([type=button])", formulario);
+    botoes.forEach((b) => (b.disabled = true));
+    try {
+      const depois = await aoEnviar(formulario);
+      if (depois === false) return;
+      dialogo.close();
+      if (typeof depois === "function") tentar(depois)();
+    } catch (erro) {
+      aviso(erro.message, true);
+    } finally {
+      enviando = false;
+      botoes.forEach((b) => (b.disabled = false));
+    }
+  };
   dialogo.showModal();
   if (aoAbrir) aoAbrir(formulario);
 }
@@ -444,9 +459,11 @@ function dialogoProjeto(projeto) {
           notas: valor("notas"),
         },
       });
-      await carregarEstado();
-      await selecionar(salvo.id);
       aviso("Projeto salvo");
+      return async () => {
+        estado.projetos = (await api("/api/estado")).projetos;
+        await selecionar(salvo.id);
+      };
     },
     (form) => {
       form.addEventListener("input", (evento) => delete evento.target.dataset.auto);
@@ -501,11 +518,13 @@ function dialogoDelegar(tipo, numeroAlvo) {
         metodo: "POST",
         corpo: { tarefa: form.elements.tarefa.value, alvo, agente: form.elements.agente.value, modelo: form.elements.modelo.value, fallback: form.elements.fallback.checked, extra: form.elements.extra.value },
       });
-      estado.aba = "execucoes";
-      estado.aberta = execucao.id;
-      renderProjeto();
-      await carregarAba();
       aviso(`Enviado para ${execucao.agente}`);
+      return async () => {
+        estado.aba = "execucoes";
+        estado.aberta = execucao.id;
+        renderProjeto();
+        await carregarAba();
+      };
     },
     (form) => {
       const atualizar = () => {

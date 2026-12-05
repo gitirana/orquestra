@@ -109,10 +109,29 @@ def _normalizar(dados):
     }
 
 
+def _mesma_pasta(a, b):
+    return os.path.normcase(os.path.abspath(os.path.expanduser(a))).rstrip("\\/") == \
+        os.path.normcase(os.path.abspath(os.path.expanduser(b))).rstrip("\\/")
+
+
+def _conflito(novo, lista):
+    for outro in lista:
+        if outro["id"] == novo["id"]:
+            continue
+        if _mesma_pasta(outro["caminho"], novo["caminho"]):
+            return f"Essa pasta já está cadastrada no projeto \"{outro['nome']}\""
+        if novo["repositorio"] and outro.get("repositorio", "").lower() == novo["repositorio"].lower():
+            return f"O repositório {novo['repositorio']} já está cadastrado no projeto \"{outro['nome']}\""
+    return None
+
+
 def salvar_projeto(dados):
     novo = _normalizar(dados)
     with _trava:
         lista = projetos()
+        conflito = _conflito(novo, lista)
+        if conflito:
+            raise ValueError(conflito)
         indice = next((i for i, p in enumerate(lista) if p["id"] == novo["id"]), None)
         if indice is None:
             lista.append(novo)
