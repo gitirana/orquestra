@@ -1,0 +1,101 @@
+import { api } from "./api.js";
+import { aviso } from "./aviso.js";
+import { $, esc } from "./dom.js";
+import { estado, projetoAtual, rodando, trocarProjeto } from "./estado.js";
+import { linkExterno } from "../componentes/links.js";
+
+let abas = [];
+
+export function configurarAbas(lista) {
+  abas = lista;
+}
+
+const abaAtual = () => abas.find((aba) => aba.id === estado.aba);
+
+const PROJETO_VAZIO = `
+  <div class="vazio">
+    <h3>Nenhum projeto ainda</h3>
+    <p>Cadastre um projeto com a pasta local, o repositório e os links do seu workflow.</p><br>
+    <button class="primario" data-acao="novo-projeto">+ Novo projeto</button>
+  </div>`;
+
+export async function carregarEstado() {
+  Object.assign(estado, await api("/api/estado"));
+  renderLateral();
+  if (estado.atual && projetoAtual()) return;
+  if (estado.projetos.length) return selecionar(estado.projetos[0].id);
+  $("#principal").innerHTML = PROJETO_VAZIO;
+}
+
+export function renderLateral() {
+  $("#lista-projetos").innerHTML = estado.projetos
+    .map((p) => {
+      const ativos = rodando().filter((e) => e.projeto === p.id).length;
+      return `<button class="item-projeto ${p.id === estado.atual ? "ativo" : ""}" data-acao="selecionar" data-id="${p.id}"><span>${esc(p.nome)}</span>${ativos ? `<span class="selo info">${ativos} rodando</span>` : ""}</button>`;
+    })
+    .join("");
+}
+
+export function selecionar(id) {
+  trocarProjeto(id);
+  renderLateral();
+  renderProjeto();
+  return carregarAba();
+}
+
+export function renderProjeto() {
+  const p = projetoAtual();
+  const links = p.links.map((l) => linkExterno(l.url, l.rotulo, "chip")).join("");
+  const ferramentas = p.ferramentas.map((f) => `<span class="chip ferramenta">${esc(f)}</span>`).join("");
+  const repositorio = p.repositorio ? ` · ${linkExterno(`https://github.com/${p.repositorio}`, p.repositorio)}` : "";
+  $("#principal").innerHTML = `
+    <header class="cabecalho">
+      <div><h1>${esc(p.nome)}</h1><div class="sub">${esc(p.caminho)}${repositorio}</div></div>
+      <div class="botoes"><button class="secundario" data-acao="editar-projeto">Editar</button></div>
+    </header>
+    ${links || ferramentas ? `<div class="chips">${links}${ferramentas}</div>` : ""}
+    ${p.notas ? `<p>${esc(p.notas)}</p>` : ""}
+    <nav class="abas">${abas.map((aba) => `<button class="aba ${estado.aba === aba.id ? "ativa" : ""}" data-acao="aba" data-aba="${aba.id}">${aba.rotulo}</button>`).join("")}</nav>
+    <section id="conteudo"><div class="dica">Carregando…</div></section>`;
+}
+
+function pedidosComuns(id, forcar) {
+  const pedidos = [api(`/api/execucoes?projeto=${id}`).then((e) => (estado.execucoes = e))];
+  if (!estado.fluxo || forcar) pedidos.push(api(`/api/projetos/${id}/fluxo`).then((f) => (estado.fluxo = f)));
+  return pedidos;
+}
+
+export async function carregarAba(forcar = false) {
+  const id = estado.atual;
+  const aba = abaAtual();
+  if (!id || !aba || !$("#conteudo")) return;
+  try {
+    await Promise.all([...pedidosComuns(id, forcar), aba.carregar?.(id, forcar)]);
+  } catch (erro) {
+    aviso(erro.message, true);
+  }
+  if (id !== estado.atual || aba !== abaAtual() || !$("#conteudo")) return;
+  aba.render();
+  renderLateral();
+}
+
+export function renderAbaAtual() {
+  if ($("#conteudo")) abaAtual()?.render();
+}
+
+export function abrirAba(id) {
+  estado.aba = id;
+  renderProjeto();
+  return carregarAba();
+}
+
+export function abrirExecucao(id) {
+  estado.aberta = id;
+  return abrirAba("execucoes");
+}
+
+export const ACOES_NAVEGACAO = {
+  selecionar: (d) => selecionar(d.id),
+  aba: (d) => abrirAba(d.aba),
+  atualizar: () => carregarAba(true),
+};

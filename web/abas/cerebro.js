@@ -1,11 +1,18 @@
-import { $, abrirDialogo, api, esc, normalizar, tempoRelativo } from "./base.js";
-import { carregarAba, estado, renderProjeto } from "./app.js";
+import { api } from "../nucleo/api.js";
+import { $, esc } from "../nucleo/dom.js";
+import { estado } from "../nucleo/estado.js";
+import { normalizar, tempoRelativo } from "../nucleo/formato.js";
+import { abrirExecucao, carregarAba } from "../nucleo/navegacao.js";
+import { abrirDialogo, rodapeDialogo } from "../componentes/dialogo.js";
+import { linkExterno } from "../componentes/links.js";
 
-export const FILTRO_CEREBRO = { tipo: "", situacao: "aberto", busca: "" };
+function carregar(id) {
+  return api(`/api/projetos/${id}/cerebro`).then((c) => (estado.cerebro = c));
+}
 
 function htmlFonte(fonte) {
   if (fonte.tipo === "execucao") return `<button class="chip" data-acao="ir-execucao" data-id="${esc(fonte.id)}">${esc(fonte.texto)}</button>`;
-  if (fonte.url) return `<a class="chip" href="${esc(fonte.url)}" target="_blank" rel="noopener">${esc(fonte.texto)}</a>`;
+  if (fonte.url) return linkExterno(fonte.url, fonte.texto, "chip");
   return `<span class="chip ${fonte.tipo === "arquivo" ? "arquivo" : "ferramenta"}">${esc(fonte.texto)}</span>`;
 }
 
@@ -49,7 +56,7 @@ function listaCerebro() {
     .join("");
 }
 
-export function renderCerebro() {
+function renderCerebro() {
   const c = estado.cerebro || { tipos: {}, registros: [] };
   const f = estado.filtroCerebro;
   const abertos = (tipo) => c.registros.filter((r) => r.tipo === tipo && r.situacao === "aberto").length;
@@ -81,7 +88,7 @@ function dialogoRegistro(registro) {
     <label>Título<input name="titulo" value="${esc(r.titulo)}" required placeholder="Ex.: Usar só a biblioteca padrão do Python"></label>
     <label>Detalhe<textarea name="texto" rows="4" placeholder="O que foi decidido, por quê, impacto, alternativa descartada…">${esc(r.texto)}</textarea></label>
     <label>Fontes <span class="dica">uma por linha: #12, PR #8, https://…, docs/arquivo.md, exec:abc123</span><textarea name="fontes" rows="3">${esc(r.fontes.join("\n"))}</textarea></label>
-    <div class="rodape-dialogo"><div class="direita"><button type="button" data-acao="fechar">Cancelar</button><button class="primario">Salvar</button></div></div>`,
+    ${rodapeDialogo("Salvar")}`,
     async (form) => {
       await api(`/api/projetos/${estado.atual}/cerebro`, {
         metodo: "POST",
@@ -105,6 +112,8 @@ export function aoFiltrarCerebro(evento) {
   $("#lista-cerebro").innerHTML = listaCerebro();
 }
 
+export const ABA_CEREBRO = { id: "cerebro", rotulo: "Cérebro", carregar, render: renderCerebro };
+
 export const ACOES_CEREBRO = {
   "novo-registro": () => dialogoRegistro(null),
   "editar-registro": (d) => dialogoRegistro(estado.cerebro.registros.find((r) => r.id === d.id)),
@@ -120,10 +129,5 @@ export const ACOES_CEREBRO = {
     estado.filtroCerebro.tipo = d.tipo;
     renderCerebro();
   },
-  "ir-execucao": async (d) => {
-    estado.aba = "execucoes";
-    estado.aberta = d.id;
-    renderProjeto();
-    await carregarAba();
-  },
+  "ir-execucao": (d) => abrirExecucao(d.id),
 };

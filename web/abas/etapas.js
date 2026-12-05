@@ -1,5 +1,9 @@
-import { $, $$, abrirDialogo, api, esc, tentar } from "./base.js";
-import { carregarAba, estado, renderFluxo } from "./app.js";
+import { api } from "../nucleo/api.js";
+import { tentar } from "../nucleo/aviso.js";
+import { $, $$, esc } from "../nucleo/dom.js";
+import { estado, faseDoFluxo } from "../nucleo/estado.js";
+import { carregarAba, renderAbaAtual } from "../nucleo/navegacao.js";
+import { abrirDialogo, rodapeDialogo } from "../componentes/dialogo.js";
 
 const STATUS_ETAPA = { pendente: ["pendente", ""], bloqueada: ["bloqueada", "falhou"], concluida: ["concluída", "ok"], aprovada: ["aprovada", "ok"] };
 
@@ -33,11 +37,11 @@ export function htmlRegras(fase) {
 
 async function alterarEtapa(fase, operacao, extra = {}) {
   estado.progresso = await api(`/api/projetos/${estado.atual}/progresso`, { metodo: "POST", corpo: { alvo: estado.alvoFluxo, acao: fase, operacao, ...extra } });
-  renderFluxo();
+  renderAbaAtual();
 }
 
 function dialogoRegras(nome) {
-  const fase = estado.fluxo.fases.find((f) => f.nome === nome);
+  const fase = faseDoFluxo(nome);
   const outras = estado.fluxo.fases.filter((f) => f.nome !== nome);
   abrirDialogo(
     `<h3>Regras da etapa ${esc(nome)}</h3>
@@ -47,7 +51,7 @@ function dialogoRegras(nome) {
     <label>Critérios de conclusão <span class="dica">um por linha</span><textarea name="criterios" rows="4" placeholder="Testes passam&#10;PR aberto com descrição">${esc(fase.criterios.join("\n"))}</textarea></label>
     <label class="check"><input type="checkbox" name="aprovacao" ${fase.aprovacao ? "checked" : ""}> Pede aprovação do autor depois de concluída</label>
     <p class="dica">Fica gravado no rotas.json (chaves <code>depende</code>, <code>criterios</code> e <code>aprovacao</code>), que o fluxo.py ignora.</p>
-    <div class="rodape-dialogo"><div class="direita"><button type="button" data-acao="fechar">Cancelar</button><button class="primario">Salvar</button></div></div>`,
+    ${rodapeDialogo("Salvar")}`,
     async (form) => {
       estado.fluxo = await api(`/api/projetos/${estado.atual}/fluxo/regras`, {
         metodo: "PUT",
