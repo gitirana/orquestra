@@ -59,7 +59,7 @@ def _ler(nome, padrao):
 
 
 def _gravar(nome, dados):
-    PASTA.mkdir(parents=True, exist_ok=True)
+    (PASTA / nome).parent.mkdir(parents=True, exist_ok=True)
     temporario = PASTA / f"{nome}.tmp"
     temporario.write_text(json.dumps(dados, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     temporario.replace(PASTA / nome)

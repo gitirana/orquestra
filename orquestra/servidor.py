@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import armazenamento, detector, execucoes, github, processos, rotas, tarefas
+from . import armazenamento, cerebro, detector, execucoes, github, processos, rotas, tarefas
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 TOKEN = secrets.token_urlsafe(24)
@@ -99,10 +99,41 @@ def delegar(corpo, consulta, identificador):
     projeto = _projeto(identificador)
     alvo = corpo.get("alvo") or {}
     prompt, modo = tarefas.montar_prompt(corpo["tarefa"], alvo, corpo.get("extra"))
+    if corpo.get("cerebro"):
+        prompt = "\n\n".join(p for p in (prompt, cerebro.contexto(projeto["id"], alvo.get("numero"))) if p)
     cadeia = execucoes.montar_cadeia(corpo["agente"], corpo.get("modelo"), corpo.get("fallback", True))
     rotulo = tarefas.TAREFAS[corpo["tarefa"]]["rotulo"]
     titulo = f"{rotulo} #{alvo['numero']}" if alvo.get("numero") else rotulo
     return execucoes.iniciar_agente(projeto, titulo, alvo, cadeia, prompt, modo)
+
+
+@rota("GET", "/api/projetos/(\\w+)/cerebro")
+def listar_cerebro(corpo, consulta, identificador):
+    projeto = _projeto(identificador)
+    lista = cerebro.registros(identificador)
+    for registro in lista:
+        registro["fontes_resolvidas"] = [cerebro.fonte(f, projeto.get("repositorio")) for f in registro["fontes"]]
+    return {"tipos": cerebro.TIPOS, "registros": lista}
+
+
+@rota("POST", "/api/projetos/(\\w+)/cerebro")
+def salvar_cerebro(corpo, consulta, identificador):
+    _projeto(identificador)
+    return cerebro.salvar(identificador, corpo)
+
+
+@rota("DELETE", "/api/projetos/(\\w+)/cerebro/(\\w+)")
+def remover_cerebro(corpo, consulta, identificador, registro):
+    _projeto(identificador)
+    cerebro.remover(identificador, registro)
+    return {"ok": True}
+
+
+@rota("GET", "/api/projetos/(\\w+)/cerebro/contexto")
+def contexto_cerebro(corpo, consulta, identificador):
+    _projeto(identificador)
+    numero = consulta.get("numero", [""])[0]
+    return {"texto": cerebro.contexto(identificador, int(numero) if numero.isdigit() else None)}
 
 
 @rota("GET", "/api/execucoes")

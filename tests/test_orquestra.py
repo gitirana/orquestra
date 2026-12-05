@@ -11,7 +11,7 @@ DADOS = tempfile.mkdtemp()
 os.environ["ORQUESTRA_DADOS"] = DADOS
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from orquestra import armazenamento, detector, execucoes, github, rotas, tarefas
+from orquestra import armazenamento, cerebro, detector, execucoes, github, rotas, tarefas
 
 FLUXO = textwrap.dedent('''
     FERRAMENTAS = "Read"
@@ -253,3 +253,37 @@ class TesteDetector(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TesteCerebro(unittest.TestCase):
+    def test_fontes_navegaveis(self):
+        self.assertEqual(cerebro.fonte("#12", "dono/repo")["url"], "https://github.com/dono/repo/issues/12")
+        self.assertEqual(cerebro.fonte("pr 8", "dono/repo")["url"], "https://github.com/dono/repo/pull/8")
+        self.assertEqual(cerebro.fonte("exec:ab12")["id"], "ab12")
+        self.assertEqual(cerebro.fonte("docs/workflow-ia.md")["tipo"], "arquivo")
+        self.assertEqual(cerebro.fonte("https://x.dev/a")["tipo"], "link")
+        self.assertEqual(cerebro.fonte("conversa com o autor")["tipo"], "nota")
+
+    def test_salvar_editar_e_validar(self):
+        registro = cerebro.salvar("cer1", {"tipo": "decisao", "titulo": " Só stdlib ", "fontes": "#3, CLAUDE.md\n#3"})
+        self.assertEqual(registro["fontes"], ["#3", "CLAUDE.md"])
+        editado = cerebro.salvar("cer1", {**registro, "situacao": "resolvido"})
+        self.assertEqual((editado["id"], editado["criado"]), (registro["id"], registro["criado"]))
+        self.assertEqual(len(cerebro.registros("cer1")), 1)
+        with self.assertRaises(ValueError):
+            cerebro.salvar("cer1", {"tipo": "outro", "titulo": "x"})
+        with self.assertRaises(ValueError):
+            cerebro.registros("../fora")
+        cerebro.remover("cer1", registro["id"])
+        self.assertEqual(cerebro.registros("cer1"), [])
+
+    def test_contexto_prioriza_o_alvo_e_ignora_resolvidos(self):
+        cerebro.salvar("cer2", {"tipo": "risco", "titulo": "Risco geral"})
+        cerebro.salvar("cer2", {"tipo": "duvida", "titulo": "Dúvida resolvida", "situacao": "resolvido"})
+        cerebro.salvar("cer2", {"tipo": "decisao", "titulo": "Decisão antiga", "situacao": "resolvido"})
+        cerebro.salvar("cer2", {"tipo": "aprendizado", "titulo": "Sobre a issue 7", "fontes": ["#7"]})
+        texto = cerebro.contexto("cer2", 7, limite=2)
+        self.assertIn("Sobre a issue 7 (fontes: #7)", texto)
+        self.assertNotIn("Dúvida resolvida", texto)
+        self.assertEqual(texto.count("\n- "), 2)
+        self.assertEqual(cerebro.contexto("vazio"), "")
