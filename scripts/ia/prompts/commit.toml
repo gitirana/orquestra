@@ -1,0 +1,15 @@
+description = "Mensagem de commit para o que está no stage"
+prompt = """
+Escreva a mensagem de commit para as mudanças abaixo, do repositório Orquestra.
+
+Padrão do repositório, veja os últimos assuntos:
+!{git log --format=%s -10}
+
+Arquivos no stage:
+!{git diff --cached --stat}
+
+Diff no stage (pode estar cortado):
+!{git diff --cached | head -c 15000}
+
+Regras: em inglês, no imperativo, uma linha de até 72 caracteres, sem prefixo, sem ponto final e sem corpo. Se o stage estiver vazio, responda só "STAGE VAZIO". Responda só com a mensagem, sem aspas nem comentários. Não edite arquivos.
+"""

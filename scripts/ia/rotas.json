@@ -1,0 +1,132 @@
+{
+  "acoes": {
+    "commit": {
+      "descricao": "Mensagem de commit para o que está no stage",
+      "argumentos": [],
+      "etapas": [
+        {
+          "tipo": "ia",
+          "saida": ".ai/texto/commit.txt",
+          "prompt": {
+            "toml": "scripts/ia/prompts/commit.toml"
+          },
+          "executores": [
+            "agy",
+            "redator"
+          ]
+        },
+        {
+          "tipo": "manual",
+          "texto": "Confira .ai/texto/commit.txt antes de usar."
+        }
+      ]
+    },
+    "pr": {
+      "descricao": "Título e descrição do PR da branch atual",
+      "argumentos": [
+        "base"
+      ],
+      "etapas": [
+        {
+          "tipo": "ia",
+          "saida": ".ai/texto/pr.md",
+          "prompt": {
+            "toml": "scripts/ia/prompts/pr.toml",
+            "args": "{base}"
+          },
+          "executores": [
+            "agy",
+            "redator"
+          ]
+        },
+        {
+          "tipo": "manual",
+          "texto": "Confira .ai/texto/pr.md antes de abrir o PR."
+        }
+      ]
+    },
+    "texto": {
+      "descricao": "Changelog, README, notas ou outro texto pedido",
+      "argumentos": [
+        "pedido"
+      ],
+      "etapas": [
+        {
+          "tipo": "ia",
+          "saida": ".ai/texto/texto.md",
+          "prompt": {
+            "toml": "scripts/ia/prompts/texto.toml",
+            "args": "{pedido}"
+          },
+          "executores": [
+            "agy",
+            "redator"
+          ]
+        },
+        {
+          "tipo": "manual",
+          "texto": "Confira .ai/texto/texto.md e aplique no arquivo de destino."
+        }
+      ]
+    },
+    "revisar": {
+      "descricao": "Revisão somente leitura das mudanças ainda não commitadas",
+      "argumentos": [],
+      "etapas": [
+        {
+          "tipo": "ia",
+          "saida": ".ai/revisao/revisao.md",
+          "prompt": {
+            "toml": "scripts/ia/prompts/revisar.toml"
+          },
+          "executores": [
+            "codex-leitura",
+            "sonnet-leitura"
+          ]
+        },
+        {
+          "tipo": "manual",
+          "texto": "Leia .ai/revisao/revisao.md e corrija só o que for procedente."
+        }
+      ]
+    },
+    "pequena": {
+      "descricao": "Ajuste pequeno e totalmente especificado",
+      "argumentos": [
+        "descricao"
+      ],
+      "etapas": [
+        {
+          "tipo": "ia",
+          "prompt": {
+            "texto": "Siga o AGENTS.md. Tarefa pequena e fechada no repositório Orquestra: {descricao}. Mude só o necessário, sem comentários no código, sem dependências novas, sem commit. Ao terminar, rode python -m unittest discover tests e só conclua com os testes passando. Responda em até 5 linhas com os arquivos alterados."
+          },
+          "executores": [
+            "codex",
+            "sonnet"
+          ]
+        },
+        {
+          "tipo": "manual",
+          "texto": "O Opus confere o git diff e chama o verificador antes de mostrar ao autor."
+        }
+      ]
+    },
+    "verificar": {
+      "descricao": "Roda os testes",
+      "argumentos": [],
+      "etapas": [
+        {
+          "tipo": "script",
+          "comando": [
+            "python",
+            "-m",
+            "unittest",
+            "discover",
+            "tests"
+          ]
+        }
+      ]
+    }
+  }
+}

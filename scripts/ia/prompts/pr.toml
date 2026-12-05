@@ -1,0 +1,12 @@
+description = "Título e descrição do PR da branch atual"
+prompt = """
+Escreva o título e a descrição do PR da branch atual do Orquestra contra {{args}}.
+
+Commits da branch:
+!{git log --oneline {{args}}..HEAD}
+
+Arquivos alterados:
+!{git diff --stat {{args}}...HEAD}
+
+Formato: primeira linha com o título em inglês, no imperativo, até 72 caracteres. Depois uma linha em branco e a descrição em inglês, em até 20 linhas: "## Summary" com tópicos curtos do que muda e "## How to test" com passos, incluindo python -m unittest discover tests. Não invente resultados de testes nem prints. Responda só com o texto. Não edite arquivos.
+"""

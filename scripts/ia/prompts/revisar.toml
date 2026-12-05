@@ -1,0 +1,12 @@
+description = "Revisão somente leitura das mudanças não commitadas"
+prompt = """
+Revise as mudanças ainda não commitadas do Orquestra seguindo o AGENTS.md.
+
+Estado:
+!{git status --short}
+
+Diff (pode estar cortado):
+!{git diff HEAD | head -c 40000}
+
+Arquivos novos fora do git aparecem como ?? no estado; leia-os se precisar. Liste no máximo 15 problemas reais (bugs, regressões, casos não tratados, violação do AGENTS.md) no formato "- arquivo:linha: problema". Não liste estilo nem preferência. Não edite nada. Sem problemas, responda "Sem apontamentos".
+"""

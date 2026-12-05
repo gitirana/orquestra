@@ -1,0 +1,11 @@
+description = "Changelog, README, notas ou outro texto pedido"
+prompt = """
+Escreva o texto pedido para o repositório Orquestra (painel local em Python que orquestra agentes de IA entre projetos).
+
+Pedido: {{args}}
+
+Contexto recente:
+!{git log --oneline -15}
+
+Use o README.md e os arquivos citados no pedido como fonte, sem inventar funcionalidades. Documentação em português do Brasil, a menos que o pedido diga outra língua. Responda só com o texto final, pronto para colar. Não edite arquivos.
+"""
