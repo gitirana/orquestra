@@ -17,7 +17,7 @@ def montar_comando(agente, modelo, modo):
 
 
 def _modelo_inicial(configuracao, nome):
-    return configuracao.get(nome, {}).get("modelos", [MODELO_PADRAO])[0]
+    return (configuracao.get(nome, {}).get("modelos") or [MODELO_PADRAO])[0]
 
 
 def montar_cadeia(agente, modelo, fallback):
