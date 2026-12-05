@@ -1,9 +1,5 @@
 from .. import cerebro
-from .roteador import projeto_ou_404
-
-
-def _numero(texto):
-    return int(texto) if texto.isdigit() else None
+from .roteador import inteiro_ou_nada, projeto_ou_404
 
 
 def registrar(roteador):
@@ -25,4 +21,4 @@ def registrar(roteador):
     @roteador.rota("GET", r"/api/projetos/(\w+)/cerebro/contexto")
     def contexto(requisicao, identificador):
         projeto_ou_404(identificador)
-        return {"texto": cerebro.contexto(identificador, _numero(requisicao.parametro("numero", "")))}
+        return {"texto": cerebro.contexto(identificador, inteiro_ou_nada(requisicao.parametro("numero")))}

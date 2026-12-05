@@ -1,6 +1,7 @@
 import { tentar } from "./nucleo/aviso.js";
 import { ACOES_NAVEGACAO, carregarEstado, configurarAbas } from "./nucleo/navegacao.js";
 import { ACOES_DIALOGO } from "./componentes/dialogo.js";
+import { ACOES_RESUMO } from "./componentes/resumo.js";
 import { ABA_CEREBRO, ACOES_CEREBRO, aoFiltrarCerebro } from "./abas/cerebro.js";
 import { ACOES_ETAPAS, aoMarcarCriterio } from "./abas/etapas.js";
 import { ABA_EXECUCOES, ACOES_EXECUCOES, acompanharRodando } from "./abas/execucoes.js";
@@ -23,6 +24,7 @@ const ACOES = {
   ...ACOES_ETAPAS,
   ...ACOES_FLUXO,
   ...ACOES_EXECUCOES,
+  ...ACOES_RESUMO,
   ...ACOES_USO,
   ...ACOES_PROJETO,
   ...ACOES_DELEGAR,

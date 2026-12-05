@@ -7,6 +7,8 @@ ERRO = "erro"
 SEM_EXECUTOR = "sem executor"
 CANCELADA = "cancelada"
 PULADO = "pulado"
+TIPO_AGENTE = "agente"
+TIPO_FLUXO = "fluxo"
 
 LIMITE_LINHAS = 4000
 
@@ -57,9 +59,15 @@ class Execucao:
     def tentar(self, agente, status, **detalhes):
         self.tentativas.append({"agente": agente, "status": status, **detalhes})
 
-    def encerrar(self, status):
-        self.status = CANCELADA if self.cancelada else status
-        self.fim = time.time()
+    def status_final(self, status):
+        return CANCELADA if self.cancelada else status
+
+    def registro_final(self, status):
+        return {**self.resumo(), "status": self.status_final(status), "fim": time.time()}
+
+    def encerrar(self, registro):
+        self.status = registro["status"]
+        self.fim = registro["fim"]
 
     def resumo(self):
         return {

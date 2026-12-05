@@ -7,6 +7,7 @@ function estadoDoProjeto() {
     github: null,
     aberta: null,
     cerebro: null,
+    resumos: null,
     uso: null,
     alvoFluxo: "",
     progresso: {},

@@ -2,11 +2,11 @@ import re
 import time
 from collections import deque
 
-from .. import agentes, processos
+from .. import agentes, processos, resumos
 from . import historico
 from .cadeia import montar_comando
 from .interpretador import interpretar
-from .modelo import ERRO, OK, PULADO, RODANDO, SEM_EXECUTOR, FalhaExecucao, SemExecutor
+from .modelo import ERRO, OK, PULADO, RODANDO, SEM_EXECUTOR, TIPO_AGENTE, FalhaExecucao, SemExecutor
 
 SINAIS_DE_COTA = re.compile(
     r"quota|rate.?limit|usage limit|limit reached|resource_exhausted|too many requests|out of credits|"
@@ -99,6 +99,17 @@ def rodar_comando(execucao, comando):
     _finalizar(execucao, status)
 
 
+def _registrar_resumo(execucao, registro):
+    if execucao.tipo != TIPO_AGENTE:
+        return
+    try:
+        resumos.registrar(registro, execucao.linhas)
+    except Exception as erro:
+        execucao.escrever(f"⚠ Resumo não gravado: {erro}")
+
+
 def _finalizar(execucao, status):
-    execucao.encerrar(status)
-    historico.gravar(execucao)
+    registro = execucao.registro_final(status)
+    _registrar_resumo(execucao, registro)
+    historico.gravar(registro, execucao.linhas)
+    execucao.encerrar(registro)

@@ -4,7 +4,7 @@ from .. import erros, processos
 from . import historico
 from .cadeia import montar_cadeia, montar_comando
 from .executor import rodar_agente, rodar_comando
-from .modelo import RODANDO, Execucao, FalhaExecucao, SemExecutor
+from .modelo import RODANDO, TIPO_AGENTE, TIPO_FLUXO, Execucao, FalhaExecucao, SemExecutor
 from .estatisticas import agregar
 
 __all__ = [
@@ -31,13 +31,13 @@ def _disparar(execucao, alvo, *argumentos):
 
 
 def iniciar_agente(projeto, titulo, alvo, cadeia, prompt, modo):
-    execucao = Execucao(projeto, titulo, alvo, "agente", prompt)
+    execucao = Execucao(projeto, titulo, alvo, TIPO_AGENTE, prompt)
     execucao.agente = f"{cadeia[0][0]}:{cadeia[0][1]}"
     return _disparar(execucao, rodar_agente, cadeia, prompt, modo)
 
 
 def iniciar_comando(projeto, titulo, comando):
-    execucao = Execucao(projeto, titulo, {}, "fluxo")
+    execucao = Execucao(projeto, titulo, {}, TIPO_FLUXO)
     execucao.agente = "fluxo.py"
     execucao.escrever("$ " + " ".join(comando[1:]))
     return _disparar(execucao, rodar_comando, comando)

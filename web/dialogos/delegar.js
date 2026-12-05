@@ -26,17 +26,45 @@ function htmlDelegar(tipo, item) {
     <div class="linha"><label>Agente<select name="agente">${agentes.map(([id, a]) => `<option value="${id}">${esc(a.rotulo || id)}</option>`).join("")}</select></label><label>Modelo<select name="modelo"></select></label></div>
     <label class="check"><input type="checkbox" name="fallback" checked> Fallback automático quando acabar a cota <span class="dica" id="cadeia"></span></label>
     <label class="check"><input type="checkbox" name="cerebro"> Incluir o segundo cérebro <span class="dica" id="tamanho-cerebro"></span></label>
+    <label class="check"><input type="checkbox" name="resumos"> Incluir resumos de execuções anteriores <span class="dica" id="tamanho-resumos"></span></label>
+    <label class="check"><input type="checkbox" name="resumir" checked> Pedir ao agente um resumo estruturado no fim</label>
     <label>Instruções extras (opcional)<textarea name="extra" rows="3" placeholder="Ex.: ignore os avisos de lint em arquivos gerados"></textarea></label>
     <label>Prompt que será enviado <span class="dica" id="tamanho"></span></label>
     <div class="previa" id="previa"></div>
     ${rodapeDialogo("Enviar ao agente")}`;
 }
 
-function previaDoPrompt(form, alvo, contextoCerebro) {
+function previaDoPrompt(form, alvo, contextos) {
   let texto = estado.tarefas[form.elements.tarefa.value].prompt;
   for (const chave of CAMPOS_DO_ALVO) texto = texto.split(`{${chave}}`).join(alvo[chave]);
-  return [texto, form.elements.extra.value.trim(), form.elements.cerebro.checked ? contextoCerebro : ""].filter(Boolean).join("\n\n");
+  const { elements: campos } = form;
+  return [
+    texto,
+    campos.extra.value.trim(),
+    campos.cerebro.checked ? contextos.cerebro : "",
+    campos.resumos.checked ? contextos.resumos : "",
+    campos.resumir.checked ? contextos.instrucao : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
+
+function carregarContexto(form, origem, alvo, contar) {
+  const rotulo = $(`#tamanho-${origem}`);
+  return api(`/api/projetos/${estado.atual}/${origem}/contexto?numero=${alvo.numero}`)
+    .then((contexto) => {
+      rotulo.textContent = contexto.texto ? `(${contar(contexto.texto)})` : "(vazio)";
+      form.elements[origem].checked = Boolean(contexto.texto);
+      return contexto;
+    })
+    .catch(() => {
+      rotulo.textContent = "(indisponível)";
+      return { texto: "" };
+    });
+}
+
+const contarRegistros = (texto) => `${texto.split("\n").filter((l) => l.startsWith("- ")).length} registros`;
+const contarResumos = (texto) => `${texto.split("\n").filter((l) => l.includes(" · exec:")).length} resumos`;
 
 function atualizarModelos(form) {
   const agente = estado.agentes[form.elements.agente.value];
@@ -57,7 +85,7 @@ function escolherPadroes(form, tipo) {
 function dialogoDelegar(tipo, numeroAlvo) {
   const item = itemAlvo(tipo, numeroAlvo);
   const alvo = { tipo, numero: item.numero, titulo: item.titulo, url: item.url };
-  let contextoCerebro = "";
+  const contextos = { cerebro: "", resumos: "", instrucao: "" };
   abrirDialogo(
     htmlDelegar(tipo, item),
     async (form) => {
@@ -71,6 +99,8 @@ function dialogoDelegar(tipo, numeroAlvo) {
           fallback: form.elements.fallback.checked,
           extra: form.elements.extra.value,
           cerebro: form.elements.cerebro.checked,
+          resumos: form.elements.resumos.checked,
+          resumir: form.elements.resumir.checked,
         },
       });
       aviso(`Enviado para ${execucao.agente}`);
@@ -79,18 +109,14 @@ function dialogoDelegar(tipo, numeroAlvo) {
     (form) => {
       const atualizar = () => {
         atualizarModelos(form);
-        const texto = previaDoPrompt(form, alvo, contextoCerebro);
+        const texto = previaDoPrompt(form, alvo, contextos);
         $("#previa").textContent = texto || "(escreva o prompt em Instruções extras)";
         $("#tamanho").textContent = `· ${texto.length} caracteres ≈ ${Math.ceil(texto.length / CARACTERES_POR_TOKEN)} tokens`;
       };
-      api(`/api/projetos/${estado.atual}/cerebro/contexto?numero=${alvo.numero}`)
-        .then((c) => {
-          contextoCerebro = c.texto;
-          $("#tamanho-cerebro").textContent = c.texto ? `(${c.texto.split("\n").filter((l) => l.startsWith("- ")).length} registros)` : "(vazio)";
-          form.elements.cerebro.checked = Boolean(c.texto);
-          atualizar();
-        })
-        .catch(() => ($("#tamanho-cerebro").textContent = "(indisponível)"));
+      Promise.all([carregarContexto(form, "cerebro", alvo, contarRegistros), carregarContexto(form, "resumos", alvo, contarResumos)]).then(([cerebro, resumos]) => {
+        Object.assign(contextos, { cerebro: cerebro.texto, resumos: resumos.texto, instrucao: resumos.instrucao || "" });
+        atualizar();
+      });
       escolherPadroes(form, tipo);
       form.addEventListener("input", atualizar);
       atualizar();

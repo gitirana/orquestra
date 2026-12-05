@@ -13,12 +13,12 @@ def _arquivo_log(identificador):
     return armazenamento.caminho("logs") / f"{identificador}.log"
 
 
-def gravar(execucao):
-    log = _arquivo_log(execucao.id)
+def gravar(registro, linhas):
+    log = _arquivo_log(registro["id"])
     log.parent.mkdir(parents=True, exist_ok=True)
-    log.write_text("\n".join(execucao.linhas), encoding="utf-8")
+    log.write_text("\n".join(linhas), encoding="utf-8")
     with _arquivo_historico().open("a", encoding="utf-8") as historico:
-        historico.write(json.dumps(execucao.resumo(), ensure_ascii=False) + "\n")
+        historico.write(json.dumps(registro, ensure_ascii=False) + "\n")
 
 
 def registros():

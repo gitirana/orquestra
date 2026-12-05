@@ -84,6 +84,10 @@ a.chip:hover { border-color: var(--acento); text-decoration: none; }
 .proxima-desbloquear { color: var(--erro); }
 .proxima-corrigir { color: var(--alerta); }
 .proxima-mesclar { color: var(--ok); }
+.resumo-execucao { padding: 12px 14px; border-bottom: 1px solid var(--borda); display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.campo-resumo > span { color: var(--suave); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.campo-resumo ul { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
+.campo-resumo li .mini { margin-left: 6px; padding: 0 6px; font-size: 11px; }
 .registro.resolvido { opacity: .65; }
 .texto-registro { white-space: pre-wrap; margin: 8px 0 0; font-size: 13px; line-height: 1.5; }
 .fontes { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin-top: 8px; }

@@ -44,6 +44,10 @@ class Roteador:
         raise ErroHttp(404, "Rota não encontrada")
 
 
+def inteiro_ou_nada(texto):
+    return int(texto) if texto and texto.isdigit() else None
+
+
 def projeto_ou_404(identificador):
     projeto = projetos.obter(identificador)
     if not projeto:
