@@ -8,7 +8,7 @@ def prompt_completo(prompt, corpo, projeto_id, numero):
         partes.append(cerebro.contexto(projeto_id, numero))
     if corpo.get("resumos"):
         partes.append(resumos.contexto(projeto_id, numero))
-    if corpo.get("resumir", True):
+    if corpo.get("resumir"):
         partes.append(resumos.INSTRUCAO)
     return "\n\n".join(p for p in partes if p)
 

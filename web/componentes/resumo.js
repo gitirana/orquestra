@@ -16,7 +16,7 @@ export const resumoDaExecucao = (id) => estado.resumos?.resumos.find((r) => r.ex
 function itensDoCampo(resumo, campo) {
   if (campo !== "aprendizados") return resumo[campo].map((item) => `<li>${esc(item)}</li>`).join("");
   return resumo[campo]
-    .map((item, indice) => `<li>${esc(item)} <button class="mini" data-acao="aprendizado-ao-cerebro" data-execucao="${resumo.execucao}" data-indice="${indice}" title="Registrar no segundo cérebro">→ Cérebro</button></li>`)
+    .map((item, indice) => `<li>${esc(item)} <button class="mini" data-acao="aprendizado-ao-cerebro" data-execucao="${esc(resumo.execucao)}" data-indice="${indice}" title="Registrar no segundo cérebro">→ Cérebro</button></li>`)
     .join("");
 }
 
@@ -26,7 +26,7 @@ export function cartaoResumo(resumo) {
     <div class="resumo-execucao">
       <div class="cartao-topo">
         <strong>Resumo</strong>
-        <div class="botoes"><span class="selo">${esc(ORIGEM[resumo.origem] || resumo.origem)}</span><button class="mini" data-acao="editar-resumo" data-execucao="${resumo.execucao}">Editar</button></div>
+        <div class="botoes"><span class="selo">${esc(ORIGEM[resumo.origem] || resumo.origem)}</span><button class="mini" data-acao="editar-resumo" data-execucao="${esc(resumo.execucao)}">Editar</button></div>
       </div>
       ${campos.map(([campo, rotulo]) => `<div class="campo-resumo"><span>${esc(rotulo)}</span><ul>${itensDoCampo(resumo, campo)}</ul></div>`).join("") || `<div class="dica">Sem conteúdo. Use Editar para registrar o que foi feito.</div>`}
     </div>`;

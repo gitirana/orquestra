@@ -3,7 +3,7 @@ import re
 import threading
 import time
 
-from . import armazenamento
+from . import armazenamento, erros
 
 CAMPOS = {
     "feito": "O que foi feito",
@@ -11,7 +11,7 @@ CAMPOS = {
     "pendencias": "Pendências",
     "aprendizados": "Aprendizados",
 }
-ORIGENS = ("agente", "automatico", "editado")
+STATUS_CONCLUIDO = "ok"
 INSTRUCAO = (
     "Ao terminar, escreva por último um bloco de código com a linguagem `resumo` contendo só um JSON com as chaves "
     '"feito", "arquivos", "pendencias" e "aprendizados", cada uma com uma lista curta de frases '
@@ -59,9 +59,19 @@ def deduzir_do_log(linhas):
     return {"feito": _itens(texto[-LIMITE_ITENS:]), "arquivos": _itens(arquivos), "pendencias": [], "aprendizados": []}
 
 
+def _sem_conclusao(linhas, status):
+    deduzido = deduzir_do_log(linhas)
+    return {**deduzido, "feito": [], "pendencias": [f"A execução terminou com status {status}; nada foi concluído."]}
+
+
 def montar(execucao, linhas):
     do_agente = extrair_do_agente(linhas)
-    conteudo = do_agente or deduzir_do_log(linhas)
+    if do_agente:
+        conteudo = do_agente
+    elif execucao["status"] == STATUS_CONCLUIDO:
+        conteudo = deduzir_do_log(linhas)
+    else:
+        conteudo = _sem_conclusao(linhas, execucao["status"])
     return {
         "execucao": execucao["id"],
         "titulo": execucao["titulo"],
@@ -96,10 +106,12 @@ def registrar(execucao, linhas):
 
 
 def editar(projeto_id, execucao_id, dados):
+    if not isinstance(dados, dict):
+        raise ValueError("O corpo precisa ser um objeto com os campos do resumo")
     with _trava:
         atual = obter(projeto_id, execucao_id)
         if not atual:
-            raise ValueError("Resumo não encontrado")
+            raise erros.NaoEncontrado("Resumo não encontrado")
         novo = {**atual, **{campo: _itens(dados.get(campo, atual[campo])) for campo in CAMPOS}, "origem": "editado"}
         _gravar(projeto_id, novo)
     return novo
@@ -115,7 +127,7 @@ def _do_alvo(resumo, numero):
 
 
 def contexto(projeto_id, numero=None, limite=LIMITE_CONTEXTO):
-    candidatos = [r for r in listar(projeto_id) if any(r[campo] for campo in CAMPOS)]
+    candidatos = [r for r in listar(projeto_id) if r["status"] == STATUS_CONCLUIDO and any(r[campo] for campo in CAMPOS)]
     candidatos.sort(key=lambda r: (not _do_alvo(r, numero), -r["fim"]))
     escolhidos = candidatos[:limite]
     if not escolhidos:
