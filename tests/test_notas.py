@@ -30,15 +30,26 @@ class TesteSegmentar(unittest.TestCase):
         self.assertEqual(textos(referencias.segmentar("só texto")), [("texto", "só texto")])
 
 
+def resumo_dos_blocos(secao):
+    return [(b["tipo"], [s["texto"] for s in b["segmentos"]] if "segmentos" in b else [[s["texto"] for s in item] for item in b["itens"]])
+            for b in secao["blocos"]]
+
+
 class TesteNotas(unittest.TestCase):
-    def test_separa_secoes_e_marcadores(self):
-        texto = "Introdução solta\n\n## Objetivo\n- Painel local #2\n\n## Vazia\n\n### Como rodar\npython app.py"
+    def test_separa_secoes_e_mantem_a_ordem_de_texto_e_listas(self):
+        texto = "Introdução solta\n\n## Rodar\nPara rodar:\n- a\n- b #2\nDepois:\n1. c\n2) d\n\n## Vazia\n\n### Fim ##\nok"
         secoes = notas.estruturar(texto, "d/r")
-        self.assertEqual([s["titulo"] for s in secoes], ["Notas", "Objetivo", "Como rodar"])
-        item = secoes[1]["itens"][0]
-        self.assertTrue(item["marcador"])
-        self.assertEqual(textos(item["segmentos"]), [("texto", "Painel local "), ("issue", "#2")])
-        self.assertFalse(secoes[2]["itens"][0]["marcador"])
+        self.assertEqual([s["titulo"] for s in secoes], ["", "Rodar", "Fim"])
+        self.assertEqual(resumo_dos_blocos(secoes[1]), [
+            ("paragrafo", ["Para rodar:"]),
+            ("lista", [["a"], ["b ", "#2"]]),
+            ("paragrafo", ["Depois:"]),
+            ("lista-numerada", [["c"], ["d"]]),
+        ])
+
+    def test_cerquilha_no_fim_do_titulo_e_preservada(self):
+        self.assertEqual(notas.estruturar("## C#\nx\n## Notas\ny")[0]["titulo"], "C#")
+        self.assertEqual([s["titulo"] for s in notas.estruturar("solto\n## Notas\ny")], ["", "Notas"])
 
     def test_texto_vazio_e_modelo(self):
         self.assertEqual(notas.estruturar(""), [])

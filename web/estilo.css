@@ -93,7 +93,7 @@ a.chip:hover { border-color: var(--acento); text-decoration: none; }
 .secoes-notas { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px 20px; margin-top: 10px; }
 .secao-nota h4 { margin: 0 0 6px; font-size: 13px; }
 .secao-nota p { color: var(--texto); margin: 0 0 4px; font-size: 13px; line-height: 1.6; }
-.secao-nota ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; }
+.secao-nota ul, .secao-nota ol { margin: 0 0 4px; padding-left: 18px; font-size: 13px; line-height: 1.6; }
 .secao-nota .chip { font-size: 11px; padding: 1px 7px; }
 .secao-nota code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: var(--painel-2); padding: 1px 5px; border-radius: 4px; }
 .registro.resolvido { opacity: .65; }
