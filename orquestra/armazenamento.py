@@ -1,6 +1,7 @@
 import base64
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -51,22 +52,28 @@ AGENTES_PADRAO = {
 }
 
 
-def _ler(nome, padrao):
+def ler_json(nome, padrao):
     arquivo = PASTA / nome
     if not arquivo.exists():
         return padrao
     return json.loads(arquivo.read_text(encoding="utf-8"))
 
 
-def _gravar(nome, dados):
-    PASTA.mkdir(parents=True, exist_ok=True)
+def arquivo_do_projeto(pasta, projeto_id):
+    if not re.fullmatch(r"\w+", projeto_id or ""):
+        raise ValueError("Projeto inválido")
+    return f"{pasta}/{projeto_id}.json"
+
+
+def gravar_json(nome, dados):
+    (PASTA / nome).parent.mkdir(parents=True, exist_ok=True)
     temporario = PASTA / f"{nome}.tmp"
     temporario.write_text(json.dumps(dados, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     temporario.replace(PASTA / nome)
 
 
 def agentes():
-    return _ler("agentes.json", AGENTES_PADRAO)
+    return ler_json("agentes.json", AGENTES_PADRAO)
 
 
 def salvar_agentes(dados):
@@ -76,12 +83,12 @@ def salvar_agentes(dados):
         for campo in ("comando_edicao", "comando_leitura", "modelos"):
             if not isinstance(agente.get(campo), list) or not agente[campo]:
                 raise ValueError(f"{nome}: '{campo}' precisa ser uma lista não vazia")
-    _gravar("agentes.json", dados)
+    gravar_json("agentes.json", dados)
     return dados
 
 
 def projetos():
-    return _ler("projetos.json", [])
+    return ler_json("projetos.json", [])
 
 
 def projeto(identificador):
@@ -137,13 +144,13 @@ def salvar_projeto(dados):
             lista.append(novo)
         else:
             lista[indice] = novo
-        _gravar("projetos.json", lista)
+        gravar_json("projetos.json", lista)
     return novo
 
 
 def remover_projeto(identificador):
     with _trava:
-        _gravar("projetos.json", [p for p in projetos() if p["id"] != identificador])
+        gravar_json("projetos.json", [p for p in projetos() if p["id"] != identificador])
 
 
 SELETOR_TK = """import sys, tkinter
