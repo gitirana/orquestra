@@ -34,3 +34,7 @@ def arquivo_do_projeto(subpasta, projeto_id):
     if not IDENTIFICADOR.fullmatch(projeto_id or ""):
         raise ValueError("Projeto inválido")
     return f"{subpasta}/{projeto_id}.json"
+
+
+def remover_json(nome):
+    caminho(nome).unlink(missing_ok=True)

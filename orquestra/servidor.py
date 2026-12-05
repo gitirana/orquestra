@@ -48,6 +48,8 @@ def salvar_projeto(corpo, consulta):
 @rota("DELETE", "/api/projetos/(\\w+)")
 def remover_projeto(corpo, consulta, identificador):
     projetos.remover(identificador)
+    cerebro.remover_tudo(identificador)
+    progresso.remover_tudo(identificador)
     return {"ok": True}
 
 
@@ -79,7 +81,7 @@ def rodar_acao(corpo, consulta, identificador):
     if not simular and not corpo.get("forcar"):
         try:
             progresso.verificar_dependencias(identificador, rotas.fases(projeto)["fases"], corpo["acao"],
-                                             corpo.get("alvo", argumentos[0] if argumentos else ""))
+                                             corpo.get("alvo") or (argumentos[0] if argumentos else ""))
         except progresso.DependenciaPendente as erro:
             raise ErroHttp(409, str(erro))
     comando, terminal = rotas.comando_acao(projeto, corpo["acao"], corpo.get("argumentos", []), simular)

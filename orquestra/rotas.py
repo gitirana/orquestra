@@ -160,7 +160,7 @@ def definir_regras(projeto, acao, depende, criterios, aprovacao):
     desconhecidas = [d for d in depende if d not in rotas["acoes"] or d == acao]
     if desconhecidas:
         raise ValueError(f"Dependência inválida: {', '.join(desconhecidas)}")
-    criterios = [c.strip() for c in criterios or [] if c and c.strip()]
+    criterios = list(dict.fromkeys(c.strip() for c in criterios or [] if c and c.strip()))
     regras = rotas["acoes"][acao]
     for chave, valor in (("depende", depende), ("criterios", criterios), ("aprovacao", bool(aprovacao))):
         if valor:
