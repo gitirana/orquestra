@@ -3,6 +3,7 @@ import { aviso } from "./aviso.js";
 import { $, esc } from "./dom.js";
 import { estado, projetoAtual, rodando, trocarProjeto } from "./estado.js";
 import { linkExterno } from "../componentes/links.js";
+import { htmlNotas } from "../componentes/notas.js";
 
 let abas = [];
 
@@ -54,7 +55,7 @@ export function renderProjeto() {
       <div class="botoes"><button class="secundario" data-acao="editar-projeto">Editar</button></div>
     </header>
     ${links || ferramentas ? `<div class="chips">${links}${ferramentas}</div>` : ""}
-    ${p.notas ? `<p>${esc(p.notas)}</p>` : ""}
+    ${htmlNotas(p.secoes)}
     <nav class="abas">${abas.map((aba) => `<button class="aba ${estado.aba === aba.id ? "ativa" : ""}" data-acao="aba" data-aba="${aba.id}">${aba.rotulo}</button>`).join("")}</nav>
     <section id="conteudo"><div class="dica">Carregando…</div></section>`;
 }

@@ -3,7 +3,7 @@ import threading
 import time
 import uuid
 
-from . import armazenamento
+from . import armazenamento, referencias
 
 TIPOS = {
     "requisito": "Requisitos",
@@ -27,27 +27,8 @@ def registros(projeto_id):
 def listar(projeto):
     registros_do_projeto = registros(projeto["id"])
     for registro in registros_do_projeto:
-        registro["fontes_resolvidas"] = [fonte(f, projeto.get("repositorio")) for f in registro["fontes"]]
+        registro["fontes_resolvidas"] = [referencias.resolver(f, projeto.get("repositorio")) for f in registro["fontes"]]
     return {"tipos": TIPOS, "registros": registros_do_projeto}
-
-
-def fonte(texto, repositorio=""):
-    texto = (texto or "").strip()
-    base = f"https://github.com/{repositorio}" if repositorio else ""
-    if re.match(r"https?://", texto):
-        return {"texto": texto, "tipo": "link", "url": texto}
-    encontrado = re.fullmatch(r"(?:pr|pull)\s*#?(\d+)", texto, re.I)
-    if encontrado:
-        numero = int(encontrado.group(1))
-        return {"texto": f"PR #{numero}", "tipo": "pr", "numero": numero, "url": f"{base}/pull/{numero}" if base else ""}
-    encontrado = re.fullmatch(r"(?:issue\s*)?#(\d+)", texto, re.I)
-    if encontrado:
-        numero = int(encontrado.group(1))
-        return {"texto": f"#{numero}", "tipo": "issue", "numero": numero, "url": f"{base}/issues/{numero}" if base else ""}
-    encontrado = re.fullmatch(r"(?:exec|execu[cç][aã]o)\s*:?\s*(\w+)", texto, re.I)
-    if encontrado:
-        return {"texto": f"execução {encontrado.group(1)}", "tipo": "execucao", "id": encontrado.group(1), "url": ""}
-    return {"texto": texto, "tipo": "arquivo" if re.search(r"[\\/.]", texto) and " " not in texto else "nota", "url": ""}
 
 
 def _fontes(valor):
@@ -100,7 +81,7 @@ def remover(projeto_id, registro_id):
 
 
 def _cita(registro, numero):
-    return any(fonte(f).get("numero") == numero for f in registro["fontes"])
+    return any(referencias.resolver(f).get("numero") == numero for f in registro["fontes"])
 
 
 def contexto(projeto_id, numero=None, limite=20):

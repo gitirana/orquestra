@@ -7,7 +7,7 @@ from unittest import mock
 
 import apoio
 
-from orquestra import armazenamento, cerebro, gh, github, processos, progresso, projetos, rotas, servidor, tarefas, triagem
+from orquestra import armazenamento, cerebro, gh, github, processos, progresso, projetos, referencias, rotas, servidor, tarefas, triagem
 from orquestra.api import Requisicao
 
 FLUXO = textwrap.dedent('''
@@ -141,12 +141,12 @@ class TesteGithubETarefas(unittest.TestCase):
 
 class TesteCerebro(unittest.TestCase):
     def test_fontes_navegaveis(self):
-        self.assertEqual(cerebro.fonte("#12", "dono/repo")["url"], "https://github.com/dono/repo/issues/12")
-        self.assertEqual(cerebro.fonte("pr 8", "dono/repo")["url"], "https://github.com/dono/repo/pull/8")
-        self.assertEqual(cerebro.fonte("exec:ab12")["id"], "ab12")
-        self.assertEqual(cerebro.fonte("docs/workflow-ia.md")["tipo"], "arquivo")
-        self.assertEqual(cerebro.fonte("https://x.dev/a")["tipo"], "link")
-        self.assertEqual(cerebro.fonte("conversa com o autor")["tipo"], "nota")
+        self.assertEqual(referencias.resolver("#12", "dono/repo")["url"], "https://github.com/dono/repo/issues/12")
+        self.assertEqual(referencias.resolver("pr 8", "dono/repo")["url"], "https://github.com/dono/repo/pull/8")
+        self.assertEqual(referencias.resolver("exec:ab12")["id"], "ab12")
+        self.assertEqual(referencias.resolver("docs/workflow-ia.md")["tipo"], "arquivo")
+        self.assertEqual(referencias.resolver("https://x.dev/a")["tipo"], "link")
+        self.assertEqual(referencias.resolver("conversa com o autor")["tipo"], "nota")
 
     def test_salvar_editar_e_validar(self):
         registro = cerebro.salvar("cer1", {"tipo": "decisao", "titulo": " Só stdlib ", "fontes": "#3, CLAUDE.md\n#3"})

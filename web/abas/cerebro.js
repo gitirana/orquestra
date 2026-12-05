@@ -2,18 +2,12 @@ import { api } from "../nucleo/api.js";
 import { $, esc } from "../nucleo/dom.js";
 import { estado } from "../nucleo/estado.js";
 import { normalizar, tempoRelativo } from "../nucleo/formato.js";
-import { abrirExecucao, carregarAba } from "../nucleo/navegacao.js";
+import { carregarAba } from "../nucleo/navegacao.js";
 import { abrirDialogo, rodapeDialogo } from "../componentes/dialogo.js";
-import { linkExterno } from "../componentes/links.js";
+import { htmlReferencia } from "../componentes/referencia.js";
 
 function carregar(id) {
   return api(`/api/projetos/${id}/cerebro`).then((c) => (estado.cerebro = c));
-}
-
-function htmlFonte(fonte) {
-  if (fonte.tipo === "execucao") return `<button class="chip" data-acao="ir-execucao" data-id="${esc(fonte.id)}">${esc(fonte.texto)}</button>`;
-  if (fonte.url) return linkExterno(fonte.url, fonte.texto, "chip");
-  return `<span class="chip ${fonte.tipo === "arquivo" ? "arquivo" : "ferramenta"}">${esc(fonte.texto)}</span>`;
 }
 
 function registrosCerebro() {
@@ -41,7 +35,7 @@ function cartaoRegistro(r) {
       </div>
       <div class="selos"><span class="selo tipo-${esc(r.tipo)}">${esc(tipos[r.tipo] || r.tipo)}</span>${r.situacao === "resolvido" ? `<span class="selo ok">resolvido</span>` : ""}<span class="selo">${tempoRelativo(r.atualizado)}</span></div>
       ${r.texto ? `<p class="texto-registro">${esc(r.texto)}</p>` : ""}
-      ${r.fontes_resolvidas.length ? `<div class="fontes"><span>Fontes</span>${r.fontes_resolvidas.map(htmlFonte).join("")}</div>` : ""}
+      ${r.fontes_resolvidas.length ? `<div class="fontes"><span>Fontes</span>${r.fontes_resolvidas.map(htmlReferencia).join("")}</div>` : ""}
     </div>`;
 }
 
@@ -129,5 +123,4 @@ export const ACOES_CEREBRO = {
     estado.filtroCerebro.tipo = d.tipo;
     renderCerebro();
   },
-  "ir-execucao": (d) => abrirExecucao(d.id),
 };

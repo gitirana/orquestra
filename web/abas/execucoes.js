@@ -3,7 +3,7 @@ import { $, esc } from "../nucleo/dom.js";
 import { estado, rodando } from "../nucleo/estado.js";
 import { duracao, numero, tempoRelativo } from "../nucleo/formato.js";
 import { aviso } from "../nucleo/aviso.js";
-import { renderAbaAtual, renderLateral } from "../nucleo/navegacao.js";
+import { abrirExecucao, renderAbaAtual, renderLateral } from "../nucleo/navegacao.js";
 import { carregarResumos, cartaoResumo, resumoDaExecucao } from "../componentes/resumo.js";
 
 const MARGEM_ROLAGEM = 30;
@@ -85,6 +85,7 @@ export async function acompanharRodando() {
 export const ABA_EXECUCOES = { id: "execucoes", rotulo: "Execuções", carregar: carregarResumos, render: renderExecucoes };
 
 export const ACOES_EXECUCOES = {
+  "ir-execucao": (d) => abrirExecucao(d.id),
   "abrir-execucao": (d) => {
     estado.aberta = d.id;
     renderExecucoes();
