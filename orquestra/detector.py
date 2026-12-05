@@ -66,7 +66,8 @@ def _host(url):
 
 def _links_nomeados_do_readme(pasta):
     links = []
-    for texto, url in LINK_MARKDOWN.findall(_ler(pasta / "README.md")):
+    topo = re.split(r"^## ", _ler(pasta / "README.md"), maxsplit=1, flags=re.MULTILINE)[0]
+    for texto, url in LINK_MARKDOWN.findall(topo):
         host = _host(url)
         rotulo = re.sub(r"[*_`]", "", texto).strip()
         if not rotulo or any(host == h or host.endswith("." + h) for h in HOSTS_IGNORADOS):
