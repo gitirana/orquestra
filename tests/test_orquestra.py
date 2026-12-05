@@ -4,12 +4,13 @@ import sys
 import tempfile
 import textwrap
 import unittest
+from unittest import mock
 from pathlib import Path
 
 os.environ.setdefault("ORQUESTRA_DADOS", tempfile.mkdtemp())
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from orquestra import armazenamento, cerebro, detector, github, progresso, rotas, tarefas, triagem
+from orquestra import armazenamento, cerebro, detector, github, progresso, rotas, servidor, tarefas, triagem
 
 FLUXO = textwrap.dedent('''
     FERRAMENTAS = "Read"
@@ -244,6 +245,39 @@ class TesteEtapas(unittest.TestCase):
         self.assertEqual(progresso.situacao(pid, fases, "13")["tarefa"]["status"], "bloqueada")
         estado = progresso.alterar(pid, fases, "12", "spec", "reabrir")
         self.assertEqual(estado["tarefa"]["status"], "bloqueada")
+
+    def test_etapa_concluida_nao_aceita_nova_conclusao_nem_criterio(self):
+        pid = self.projeto["id"]
+        rotas.definir_regras(self.projeto, "spec", [], ["Revisada", "Revisada"], False)
+        fases = self.fases()
+        self.assertEqual(fases[0]["criterios"], ["Revisada"])
+        progresso.alterar(pid, fases, "5", "spec", "criterio", "Revisada", True)
+        progresso.alterar(pid, fases, "5", "spec", "concluir")
+        for operacao in ("concluir", "criterio"):
+            with self.assertRaisesRegex(ValueError, "reabra"):
+                progresso.alterar(pid, fases, "5", "spec", operacao, "Revisada", False)
+        estado = progresso.alterar(pid, fases, "5", "spec", "reabrir")
+        self.assertFalse(estado["spec"]["criterios"][0]["ok"])
+
+    def test_rodar_checa_dependencia_no_argumento_quando_o_alvo_vem_vazio(self):
+        pid = self.projeto["id"]
+        rotas.definir_regras(self.projeto, "tarefa", ["spec"], [], False)
+        progresso.alterar(pid, self.fases(), "12", "spec", "concluir")
+        rodar = lambda issue: servidor.rodar_acao({"acao": "tarefa", "argumentos": [issue, "feat", "x"], "alvo": ""}, {}, pid)
+        with mock.patch.object(servidor.processos, "abrir_terminal", return_value="ok") as terminal:
+            self.assertTrue(rodar("12")["terminal"])
+            with self.assertRaises(servidor.ErroHttp) as erro:
+                rodar("13")
+        self.assertEqual(terminal.call_count, 1)
+        self.assertEqual(erro.exception.status, 409)
+
+    def test_remover_projeto_apaga_cerebro_e_progresso(self):
+        pid = self.projeto["id"]
+        cerebro.salvar(pid, {"tipo": "risco", "titulo": "x"})
+        progresso.alterar(self.projeto["id"], self.fases(), "1", "tarefa", "reabrir")
+        servidor.remover_projeto({}, {}, pid)
+        self.assertFalse((armazenamento.PASTA / f"cerebro/{pid}.json").exists())
+        self.assertFalse((armazenamento.PASTA / f"progresso/{pid}.json").exists())
 
 
 class TesteTriagem(unittest.TestCase):

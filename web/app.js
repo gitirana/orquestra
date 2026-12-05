@@ -1,6 +1,6 @@
 import { $, $$, abrirDialogo, api, aviso, esc, normalizar, numero, tempoRelativo, tentar } from "./base.js";
 import { ACOES_CEREBRO, FILTRO_CEREBRO, aoFiltrarCerebro, renderCerebro } from "./cerebro.js";
-import { ACOES_ETAPAS, htmlRegras } from "./etapas.js";
+import { ACOES_ETAPAS, aoMarcarCriterio, htmlRegras } from "./etapas.js";
 import { ACOES_ISSUES, FILTRO_PADRAO, aoFiltrarIssues, contagemIssues, filtrosIssues, listaIssues } from "./issues.js";
 
 export const estado = {
@@ -542,7 +542,7 @@ function cadeiaDe(dados) {
 async function rodarAcao(acao, argumentos, simular, forcar = false, alvo = estado.alvoFluxo) {
   let resposta;
   try {
-    resposta = await api(`/api/projetos/${estado.atual}/fluxo/rodar`, { metodo: "POST", corpo: { acao, argumentos, simular, forcar, alvo } });
+    resposta = await api(`/api/projetos/${estado.atual}/fluxo/rodar`, { metodo: "POST", corpo: { acao, argumentos, simular, forcar, alvo: alvo || undefined } });
   } catch (erro) {
     if (erro.status !== 409) throw erro;
     abrirDialogo(
@@ -700,6 +700,7 @@ document.addEventListener("click", (evento) => {
 
 document.addEventListener("input", aoFiltrarIssues);
 document.addEventListener("input", aoFiltrarCerebro);
+document.addEventListener("change", aoMarcarCriterio);
 
 document.addEventListener("change", (evento) => {
   const alvo = evento.target.closest("[data-acao='trocar-executor']");

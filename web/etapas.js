@@ -1,4 +1,4 @@
-import { $, $$, abrirDialogo, api, esc } from "./base.js";
+import { $, $$, abrirDialogo, api, esc, tentar } from "./base.js";
 import { carregarAba, estado, renderFluxo } from "./app.js";
 
 const STATUS_ETAPA = { pendente: ["pendente", ""], bloqueada: ["bloqueada", "falhou"], concluida: ["concluída", "ok"], aprovada: ["aprovada", "ok"] };
@@ -8,6 +8,8 @@ export function htmlRegras(fase) {
   const [rotulo, classe] = STATUS_ETAPA[p.status] || [p.status, ""];
   const aguardando = fase.aprovacao && p.status === "concluida";
   const dados = `data-fase="${esc(fase.nome)}"`;
+  const semAlvo = fase.argumentos.length > 0 && !estado.alvoFluxo;
+  const aberta = p.status === "pendente" || p.status === "bloqueada";
   if (!fase.depende.length && !fase.criterios.length && !fase.aprovacao && p.status === "pendente") {
     return `<div class="regras"><div class="botoes"><button class="mini" data-acao="regras-etapa" ${dados}>Regras</button></div></div>`;
   }
@@ -18,10 +20,11 @@ export function htmlRegras(fase) {
         ${fase.aprovacao ? `<span class="selo info">pede aprovação</span>` : ""}
         ${fase.depende.map((d) => `<span class="selo ${p.pendentes.includes(d) ? "alerta" : ""}">depois de ${esc(d)}</span>`).join("")}
       </div>
-      ${p.criterios.length ? `<ul class="criterios">${p.criterios.map((c) => `<li><label class="check"><input type="checkbox" data-acao="criterio" ${dados} data-criterio="${esc(c.texto)}" ${c.ok ? "checked" : ""} ${p.status === "pendente" || p.status === "bloqueada" ? "" : "disabled"}> ${esc(c.texto)}</label></li>`).join("")}</ul>` : ""}
+      ${p.criterios.length ? `<ul class="criterios">${p.criterios.map((c) => `<li><label class="check"><input type="checkbox" ${dados} data-criterio="${esc(c.texto)}" ${c.ok ? "checked" : ""} ${aberta && !semAlvo ? "" : "disabled"}> ${esc(c.texto)}</label></li>`).join("")}</ul>` : ""}
+      ${semAlvo ? `<div class="dica">Informe o alvo acima para concluir esta etapa.</div>` : ""}
       <div class="botoes">
-        ${p.status === "pendente" || p.status === "bloqueada" ? `<button class="mini" data-acao="etapa" data-operacao="concluir" ${dados} ${p.pode_concluir ? "" : "disabled"} title="${p.pendentes.length ? `Conclua antes: ${esc(p.pendentes.join(", "))}` : "Marque todos os critérios"}">Concluir</button>` : ""}
-        ${p.pode_aprovar ? `<button class="mini primario" data-acao="etapa" data-operacao="aprovar" ${dados}>Aprovar</button>` : ""}
+        ${aberta ? `<button class="mini" data-acao="etapa" data-operacao="concluir" ${dados} ${p.pode_concluir && !semAlvo ? "" : "disabled"} title="${p.pendentes.length ? `Conclua antes: ${esc(p.pendentes.join(", "))}` : "Marque todos os critérios"}">Concluir</button>` : ""}
+        ${p.pode_aprovar && !semAlvo ? `<button class="mini primario" data-acao="etapa" data-operacao="aprovar" ${dados}>Aprovar</button>` : ""}
         ${p.status === "concluida" || p.status === "aprovada" ? `<button class="mini" data-acao="etapa" data-operacao="reabrir" ${dados}>Reabrir</button>` : ""}
         <button class="mini" data-acao="regras-etapa" ${dados}>Regras</button>
       </div>
@@ -55,12 +58,17 @@ function dialogoRegras(nome) {
   );
 }
 
+export function aoMarcarCriterio(evento) {
+  const caixa = evento.target.closest("input[data-criterio]");
+  if (!caixa) return;
+  tentar(alterarEtapa)(caixa.dataset.fase, "criterio", { criterio: caixa.dataset.criterio, valor: caixa.checked });
+}
+
 export const ACOES_ETAPAS = {
   "acompanhar-alvo": () => {
     estado.alvoFluxo = $("#alvo-fluxo").value.trim().replace(/^#/, "");
     return carregarAba();
   },
   etapa: (d) => alterarEtapa(d.fase, d.operacao),
-  criterio: (d, alvo) => alterarEtapa(d.fase, "criterio", { criterio: d.criterio, valor: alvo.checked }),
   "regras-etapa": (d) => dialogoRegras(d.fase),
 };
