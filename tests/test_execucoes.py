@@ -97,7 +97,7 @@ class TesteMontagem(unittest.TestCase):
 
     def test_agente_sem_modelos_usa_o_padrao(self):
         agentes_salvos = {"a": agente_falso("") | {"fallback": ["b"]}, "b": agente_falso("") | {"modelos": []}}
-        with mock.patch.object(armazenamento, "agentes", return_value=agentes_salvos):
+        with mock.patch.object(agentes, "listar", return_value=agentes_salvos):
             self.assertEqual(execucoes.montar_cadeia("a", None, True), [("a", "padrão"), ("b", "padrão")])
 
     def test_agente_desconhecido(self):
