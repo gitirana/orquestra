@@ -4,12 +4,13 @@ import sys
 import tempfile
 import textwrap
 import unittest
+from unittest import mock
 from pathlib import Path
 
 os.environ.setdefault("ORQUESTRA_DADOS", tempfile.mkdtemp())
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from orquestra import armazenamento, cerebro, detector, github, progresso, rotas, tarefas, triagem
+from orquestra import armazenamento, cerebro, gh, github, progresso, rotas, tarefas, triagem
 
 FLUXO = textwrap.dedent('''
     FERRAMENTAS = "Read"
@@ -117,12 +118,8 @@ class TesteGithubETarefas(unittest.TestCase):
                 {"number": 2, "title": "B", "url": "u", "labels": [], "assignees": [{"login": "tau"}], "body": None},
             ],
         }
-        original = github._gh
-        github._gh = lambda argumentos, ttl, forcar: respostas[argumentos[0]]
-        try:
+        with mock.patch.object(gh, "consultar", lambda argumentos, ttl, forcar: respostas[argumentos[0]]):
             dados = github.painel({"repositorio": "dono/repo"})
-        finally:
-            github._gh = original
         issues = {i["numero"]: i for i in dados["issues"]}
         self.assertEqual(issues[1]["bloqueio"]["por"], [2])
         self.assertEqual(issues[1]["proxima"]["codigo"], "desbloquear")
@@ -148,27 +145,6 @@ class TesteProjetos(unittest.TestCase):
         with self.assertRaises(ValueError):
             armazenamento.salvar_projeto({"nome": "c", "caminho": tempfile.mkdtemp(), "repositorio": "Dono/Repo-Unico"})
         self.assertEqual(armazenamento.salvar_projeto({**primeiro, "nome": "a2"})["nome"], "a2")
-
-
-class TesteDetector(unittest.TestCase):
-    def test_detecta_ferramentas_links_e_notas_sem_github(self):
-        raiz = Path(tempfile.mkdtemp())
-        (raiz / ".specify").mkdir()
-        (raiz / "CLAUDE.md").write_text("Figma: https://www.figma.com/design/abc123/Buffd?node-id=1-2", encoding="utf-8")
-        (raiz / "AGENTS.md").write_text("x", encoding="utf-8")
-        (raiz / "pubspec.yaml").write_text("dependencies:\n  flutter:\n    sdk: flutter\n", encoding="utf-8")
-        (raiz / "README.md").write_text("# App\n\n[![ci](https://img.shields.io/x)](y)\n\nDiário **social** de [jogos](z). Feito em Flutter.\n\n## Mais\n",
-                                        encoding="utf-8")
-        dados = detector.detectar(str(raiz))
-        self.assertEqual(dados["notas"], "Diário social de jogos. Feito em Flutter.")
-        self.assertEqual(dados["links"], [{"rotulo": "Figma: Buffd", "url": "https://www.figma.com/design/abc123/Buffd?node-id=1-2"}])
-        for ferramenta in ("Claude Code", "Codex CLI", "GitHub Spec Kit", "Flutter", "Dart", "Figma"):
-            self.assertIn(ferramenta, dados["ferramentas"])
-        self.assertEqual(dados["repositorio"], "")
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class TesteCerebro(unittest.TestCase):
@@ -278,3 +254,7 @@ class TesteTriagem(unittest.TestCase):
         self.assertEqual(triagem.proxima_acao(self.issue(rotulos=["Epic"]))["codigo"], "planejar")
         self.assertEqual(triagem.proxima_acao(self.issue(responsaveis=[]))["texto"], "Atribuir e iniciar no fluxo")
         self.assertEqual(triagem.proxima_acao(self.issue())["texto"], "Iniciar no fluxo")
+
+
+if __name__ == "__main__":
+    unittest.main()

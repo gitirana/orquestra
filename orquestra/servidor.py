@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import armazenamento, cerebro, detector, execucoes, github, processos, progresso, rotas, tarefas
+from . import armazenamento, cerebro, detector, execucoes, gh, github, processos, progresso, rotas, tarefas
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 TOKEN = secrets.token_urlsafe(24)
@@ -237,7 +237,7 @@ class Manipulador(BaseHTTPRequestHandler):
                     return self._enviar(200, funcao(corpo, consulta, *encontrado.groups()))
                 except ErroHttp as erro:
                     return self._enviar(erro.status, {"erro": str(erro)})
-                except github.ErroGitHub as erro:
+                except gh.ErroGitHub as erro:
                     return self._enviar(502, {"erro": str(erro)})
                 except KeyError as erro:
                     return self._enviar(400, {"erro": f"Campo obrigatório: {erro}"})
