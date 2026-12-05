@@ -72,6 +72,10 @@ def gravar_json(nome, dados):
     temporario.replace(PASTA / nome)
 
 
+def remover_json(nome):
+    (PASTA / nome).unlink(missing_ok=True)
+
+
 def agentes():
     return ler_json("agentes.json", AGENTES_PADRAO)
 

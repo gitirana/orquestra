@@ -88,6 +88,11 @@ def salvar(projeto_id, dados):
     return novo
 
 
+def remover_tudo(projeto_id):
+    with _trava:
+        armazenamento.remover_json(_arquivo(projeto_id))
+
+
 def remover(projeto_id, registro_id):
     with _trava:
         lista = registros(projeto_id)
