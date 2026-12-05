@@ -11,7 +11,7 @@ DADOS = tempfile.mkdtemp()
 os.environ["ORQUESTRA_DADOS"] = DADOS
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from orquestra import armazenamento, cerebro, detector, execucoes, github, progresso, rotas, tarefas
+from orquestra import armazenamento, cerebro, detector, execucoes, github, progresso, rotas, tarefas, triagem
 
 FLUXO = textwrap.dedent('''
     FERRAMENTAS = "Read"
@@ -175,23 +175,6 @@ class TesteGithubETarefas(unittest.TestCase):
         self.assertEqual(github._issue_do_pr({"title": "x", "headRefName": "feat/71-login"}), 71)
         self.assertIsNone(github._issue_do_pr({"title": "x", "headRefName": "002-auth"}))
 
-    def test_bloqueio_por_rotulo_e_por_issue_aberta(self):
-        abertas = {4, 5, 9}
-        issue = {"numero": 3, "rotulos": ["bug"], "corpo": "Depende de #4, #5 e #6\nblocked by: #9. Ver #5"}
-        self.assertEqual(github.bloqueios(issue, abertas), {"bloqueada": True, "rotulo": "", "por": [4, 5, 9]})
-        self.assertEqual(github.bloqueios({"numero": 3, "rotulos": ["status: blocked"], "corpo": ""}, set())["rotulo"], "status: blocked")
-        self.assertFalse(github.bloqueios({"numero": 3, "rotulos": [], "corpo": "Ver #4 e bloqueada por #3"}, abertas)["bloqueada"])
-
-    def test_proxima_acao(self):
-        livre = {"bloqueada": False, "rotulo": "", "por": []}
-        base = {"rotulos": [], "responsaveis": ["tau"], "bloqueio": livre}
-        self.assertEqual(github.proxima_acao({**base, "bloqueio": {"bloqueada": True, "rotulo": "", "por": [4]}})["texto"], "Resolver #4 antes")
-        self.assertEqual(github.proxima_acao(base, {"numero": 7, "checks": "falhou"})["codigo"], "corrigir")
-        self.assertEqual(github.proxima_acao(base, {"numero": 7, "checks": "ok", "revisao": "APPROVED"})["codigo"], "mesclar")
-        self.assertEqual(github.proxima_acao(base, {"numero": 7, "checks": "ok", "revisao": ""})["codigo"], "revisar")
-        self.assertEqual(github.proxima_acao({**base, "rotulos": ["Epic"]})["codigo"], "planejar")
-        self.assertEqual(github.proxima_acao({**base, "responsaveis": []})["texto"], "Atribuir e iniciar no fluxo")
-
     def test_painel_liga_bloqueios_e_proxima_acao(self):
         respostas = {
             "pr": [{"number": 10, "title": "Login #2", "url": "u", "headRefName": "feat/2-login", "isDraft": False,
@@ -328,3 +311,37 @@ class TesteEtapas(unittest.TestCase):
         self.assertEqual(progresso.situacao(pid, fases, "13")["tarefa"]["status"], "bloqueada")
         estado = progresso.alterar(pid, fases, "12", "spec", "reabrir")
         self.assertEqual(estado["tarefa"]["status"], "bloqueada")
+
+
+class TesteTriagem(unittest.TestCase):
+    LIVRE = {"bloqueada": False, "rotulo": "", "por": []}
+
+    def issue(self, **campos):
+        return {"numero": 1, "rotulos": [], "responsaveis": ["tau"], "bloqueio": self.LIVRE, **campos}
+
+    def test_bloqueio_por_referencia_a_issue_aberta(self):
+        corpo = "Depende de #4, #5 e #6\nblocked by: #9. Ver #5"
+        self.assertEqual(triagem.bloqueio(3, ["bug"], corpo, {4, 5, 9}), {"bloqueada": True, "rotulo": "", "por": [4, 5, 9]})
+
+    def test_bloqueio_por_rotulo(self):
+        self.assertEqual(triagem.bloqueio(3, ["status: blocked"], "", set())["rotulo"], "status: blocked")
+
+    def test_ignora_mencao_solta_e_autorreferencia(self):
+        self.assertFalse(triagem.bloqueio(3, [], "Ver #4 e bloqueada por #3", {3, 4})["bloqueada"])
+
+    def test_proxima_acao_prioriza_bloqueio(self):
+        issue = self.issue(bloqueio={"bloqueada": True, "rotulo": "", "por": [4]})
+        self.assertEqual(triagem.proxima_acao(issue, {"numero": 7, "checks": "falhou"})["texto"], "Resolver #4 antes")
+
+    def test_proxima_acao_pelo_estado_do_pr(self):
+        casos = [({"checks": "falhou"}, "corrigir"), ({"revisao": "CHANGES_REQUESTED"}, "corrigir"),
+                 ({"rascunho": True}, "concluir"), ({"checks": "pendente"}, "aguardar"),
+                 ({"checks": "ok", "revisao": "APPROVED"}, "mesclar"), ({"checks": "ok"}, "revisar")]
+        for pr, codigo in casos:
+            with self.subTest(pr=pr):
+                self.assertEqual(triagem.proxima_acao(self.issue(), {"numero": 7, **pr})["codigo"], codigo)
+
+    def test_proxima_acao_sem_pr(self):
+        self.assertEqual(triagem.proxima_acao(self.issue(rotulos=["Epic"]))["codigo"], "planejar")
+        self.assertEqual(triagem.proxima_acao(self.issue(responsaveis=[]))["texto"], "Atribuir e iniciar no fluxo")
+        self.assertEqual(triagem.proxima_acao(self.issue())["texto"], "Iniciar no fluxo")

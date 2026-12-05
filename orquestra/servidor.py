@@ -135,11 +135,7 @@ def delegar(corpo, consulta, identificador):
 
 @rota("GET", "/api/projetos/(\\w+)/cerebro")
 def listar_cerebro(corpo, consulta, identificador):
-    projeto = _projeto(identificador)
-    lista = cerebro.registros(identificador)
-    for registro in lista:
-        registro["fontes_resolvidas"] = [cerebro.fonte(f, projeto.get("repositorio")) for f in registro["fontes"]]
-    return {"tipos": cerebro.TIPOS, "registros": lista}
+    return cerebro.listar(_projeto(identificador))
 
 
 @rota("POST", "/api/projetos/(\\w+)/cerebro")
