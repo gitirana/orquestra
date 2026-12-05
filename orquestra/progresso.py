@@ -1,12 +1,12 @@
 import threading
 import time
 
-from . import armazenamento
+from . import armazenamento, erros
 
 _trava = threading.Lock()
 
 
-class DependenciaPendente(ValueError):
+class DependenciaPendente(erros.Conflito):
     pass
 
 

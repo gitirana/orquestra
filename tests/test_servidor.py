@@ -1,0 +1,104 @@
+import http.client
+import json
+import tempfile
+import threading
+import unittest
+from http.server import ThreadingHTTPServer
+from unittest import mock
+
+import apoio
+
+from orquestra import gh, github, projetos, servidor
+
+
+class TesteServidor(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.http = ThreadingHTTPServer(("127.0.0.1", 0), servidor.Manipulador)
+        cls.http.daemon_threads = True
+        threading.Thread(target=cls.http.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.http.shutdown()
+        cls.http.server_close()
+
+    def pedir(self, metodo, caminho, corpo=None, token=servidor.TOKEN, host="127.0.0.1", bruto=None):
+        conexao = http.client.HTTPConnection("127.0.0.1", self.http.server_address[1], timeout=10)
+        cabecalhos = {"Host": host, servidor.CABECALHO_TOKEN: token}
+        dados = bruto if bruto is not None else (json.dumps(corpo).encode() if corpo is not None else None)
+        if dados is not None:
+            cabecalhos["Content-Type"] = "application/json"
+        conexao.request(metodo, caminho, body=dados, headers=cabecalhos)
+        resposta = conexao.getresponse()
+        conteudo = resposta.read()
+        conexao.close()
+        return resposta, conteudo
+
+    def pedir_json(self, *argumentos, **opcoes):
+        resposta, conteudo = self.pedir(*argumentos, **opcoes)
+        return resposta.status, json.loads(conteudo)
+
+    def test_pagina_inicial_recebe_o_token(self):
+        resposta, conteudo = self.pedir("GET", "/")
+        self.assertEqual(resposta.status, 200)
+        self.assertIn(servidor.TOKEN.encode(), conteudo)
+        self.assertNotIn(servidor.MARCADOR_TOKEN.encode(), conteudo)
+
+    def test_modulos_js_saem_com_o_tipo_certo(self):
+        resposta, _ = self.pedir("GET", "/web/app.js")
+        self.assertEqual(resposta.status, 200)
+        self.assertEqual(resposta.getheader("Content-Type"), "text/javascript; charset=utf-8")
+
+    def test_arquivo_fora_da_pasta_web(self):
+        resposta, _ = self.pedir("GET", "/web/../orquestra/servidor.py")
+        self.assertEqual(resposta.status, 404)
+
+    def test_host_desconhecido(self):
+        self.assertEqual(self.pedir_json("GET", "/api/estado", host="evil.com")[0], 403)
+
+    def test_token_invalido(self):
+        self.assertEqual(self.pedir_json("GET", "/api/estado", token="errado")[0], 403)
+
+    def test_rota_inexistente(self):
+        self.assertEqual(self.pedir_json("GET", "/api/nada"), (404, {"erro": "Rota não encontrada"}))
+
+    def test_json_invalido(self):
+        self.assertEqual(self.pedir_json("POST", "/api/projetos", bruto=b"{x"), (400, {"erro": "JSON inválido"}))
+
+    def test_campo_obrigatorio_e_validacao(self):
+        status, dados = self.pedir_json("POST", "/api/projetos", corpo={"nome": ""})
+        self.assertEqual(status, 400)
+        self.assertIn("obrigatórios", dados["erro"])
+
+    def test_projeto_inexistente(self):
+        self.assertEqual(self.pedir_json("GET", "/api/projetos/naoexiste/fluxo"), (404, {"erro": "Projeto não encontrado"}))
+
+    def test_execucao_inexistente_e_cancelamento_sem_execucao(self):
+        self.assertEqual(self.pedir_json("GET", "/api/execucoes/naoexiste")[0], 404)
+        self.assertEqual(self.pedir_json("POST", "/api/execucoes/naoexiste/cancelar")[0], 409)
+
+    def test_ciclo_de_projeto(self):
+        status, projeto = self.pedir_json("POST", "/api/projetos", corpo={"nome": "http", "caminho": tempfile.mkdtemp()})
+        self.assertEqual(status, 200)
+        status, estado = self.pedir_json("GET", "/api/estado")
+        self.assertIn(projeto["id"], [p["id"] for p in estado["projetos"]])
+        self.assertEqual(self.pedir_json("DELETE", f"/api/projetos/{projeto['id']}"), (200, {"ok": True}))
+        self.assertIsNone(projetos.obter(projeto["id"]))
+
+    def test_erro_do_github_vira_502(self):
+        projeto = projetos.salvar({"nome": "gh", "caminho": tempfile.mkdtemp(), "repositorio": "dono/http-gh"})
+
+        def falhar(*argumentos, **opcoes):
+            raise gh.ErroGitHub("sem login")
+
+        with mock.patch.object(github, "painel", falhar):
+            self.assertEqual(self.pedir_json("GET", f"/api/projetos/{projeto['id']}/github"), (502, {"erro": "sem login"}))
+
+    def test_erro_inesperado_vira_500(self):
+        with mock.patch.object(projetos, "listar", side_effect=RuntimeError("quebrou")):
+            self.assertEqual(self.pedir_json("GET", "/api/estado"), (500, {"erro": "RuntimeError: quebrou"}))
+
+
+if __name__ == "__main__":
+    unittest.main()
