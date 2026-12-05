@@ -122,6 +122,15 @@ button.chip { cursor: pointer; }
 .seta { color: var(--suave); font-size: 12px; }
 .etapa-outra { font-size: 12px; color: var(--suave); display: flex; gap: 6px; align-items: baseline; }
 .etapa-outra .tipo { font-family: ui-monospace, Consolas, monospace; font-size: 11px; padding: 1px 6px; border-radius: 5px; background: var(--fundo); border: 1px solid var(--borda); }
+.regras { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.regras .selos { margin-top: 0; }
+.criterios { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.criterios .check { font-size: 12px; }
+.alvo-fluxo { display: flex; align-items: flex-end; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+.alvo-fluxo label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--suave); }
+.alvo-fluxo input { width: 220px; padding: 5px 8px; }
+.opcoes-dependencia { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+button.bloqueado { opacity: .6; }
 .rodar { grid-column: 2; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .rodar input { width: 150px; padding: 5px 8px; }
 

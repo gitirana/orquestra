@@ -99,6 +99,9 @@ def fases(projeto):
                        for i, e in enumerate(acao.get("etapas", []))],
             "encadeia": [p[0] for p in acao.get("encadeia", [])],
             "terminal": bool(_abre_terminal(rotas, nome, interativos)),
+            "depende": acao.get("depende", []),
+            "criterios": acao.get("criterios", []),
+            "aprovacao": bool(acao.get("aprovacao")),
             "ultima": ultima.get(nome),
         })
     contagem = Counter((str(e.get("executor")), str(e.get("status"))) for e in historico)
@@ -124,11 +127,50 @@ def definir_executores(projeto, acao, indice, nomes):
     if etapa["tipo"] != "ia":
         raise ValueError("Só etapas de IA têm executores")
     etapa["executores"] = nomes
+    _gravar_rotas(projeto, rotas)
+    return fases(projeto)
+
+
+def _gravar_rotas(projeto, rotas):
     arquivo = arquivo_rotas(projeto)
     quebra = "\r\n" if b"\r\n" in arquivo.read_bytes() else "\n"
     texto = json.dumps(rotas, indent=2, ensure_ascii=False) + "\n"
     with arquivo.open("w", encoding="utf-8", newline="") as saida:
         saida.write(texto.replace("\n", quebra))
+
+
+def _ciclo(acoes, inicio):
+    pilha, vistos = [(inicio, [inicio])], set()
+    while pilha:
+        atual, caminho = pilha.pop()
+        for proxima in acoes.get(atual, {}).get("depende", []):
+            if proxima == inicio:
+                return caminho + [proxima]
+            if proxima not in vistos:
+                vistos.add(proxima)
+                pilha.append((proxima, caminho + [proxima]))
+    return None
+
+
+def definir_regras(projeto, acao, depende, criterios, aprovacao):
+    rotas = ler(projeto)
+    if rotas is None or acao not in rotas["acoes"]:
+        raise ValueError("Ação desconhecida")
+    depende = list(dict.fromkeys(d for d in depende or [] if d))
+    desconhecidas = [d for d in depende if d not in rotas["acoes"] or d == acao]
+    if desconhecidas:
+        raise ValueError(f"Dependência inválida: {', '.join(desconhecidas)}")
+    criterios = list(dict.fromkeys(c.strip() for c in criterios or [] if c and c.strip()))
+    regras = rotas["acoes"][acao]
+    for chave, valor in (("depende", depende), ("criterios", criterios), ("aprovacao", bool(aprovacao))):
+        if valor:
+            regras[chave] = valor
+        else:
+            regras.pop(chave, None)
+    ciclo = _ciclo(rotas["acoes"], acao)
+    if ciclo:
+        raise ValueError("Dependência circular: " + " → ".join(ciclo))
+    _gravar_rotas(projeto, rotas)
     return fases(projeto)
 
 

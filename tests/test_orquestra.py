@@ -5,13 +5,14 @@ import tempfile
 import textwrap
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 DADOS = tempfile.mkdtemp()
 os.environ["ORQUESTRA_DADOS"] = DADOS
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from orquestra import armazenamento, cerebro, detector, execucoes, github, rotas, tarefas, triagem
+from orquestra import armazenamento, cerebro, detector, execucoes, github, progresso, rotas, servidor, tarefas, triagem
 
 FLUXO = textwrap.dedent('''
     FERRAMENTAS = "Read"
@@ -270,6 +271,80 @@ class TesteCerebro(unittest.TestCase):
         self.assertNotIn("Dúvida resolvida", texto)
         self.assertEqual(texto.count("\n- "), 2)
         self.assertEqual(cerebro.contexto("vazio"), "")
+
+
+class TesteEtapas(unittest.TestCase):
+    def setUp(self):
+        self.projeto = criar_projeto()
+
+    def fases(self):
+        return rotas.fases(self.projeto)["fases"]
+
+    def test_regras_gravam_no_rotas_json_e_rejeitam_ciclo(self):
+        rotas.definir_regras(self.projeto, "tarefa", ["spec"], ["Testes passam", " "], True)
+        tarefa = next(f for f in self.fases() if f["nome"] == "tarefa")
+        self.assertEqual((tarefa["depende"], tarefa["criterios"], tarefa["aprovacao"]), (["spec"], ["Testes passam"], True))
+        with self.assertRaisesRegex(ValueError, "circular"):
+            rotas.definir_regras(self.projeto, "spec", ["tarefa"], [], False)
+        self.assertNotIn("depende", rotas.ler(self.projeto)["acoes"]["spec"])
+        with self.assertRaises(ValueError):
+            rotas.definir_regras(self.projeto, "spec", ["inexistente"], [], False)
+        rotas.definir_regras(self.projeto, "tarefa", [], [], False)
+        self.assertEqual(set(rotas.ler(self.projeto)["acoes"]["tarefa"]) & {"depende", "criterios", "aprovacao"}, set())
+
+    def test_dependencia_criterios_e_aprovacao_por_alvo(self):
+        pid = self.projeto["id"]
+        rotas.definir_regras(self.projeto, "spec", [], ["Spec revisada"], True)
+        rotas.definir_regras(self.projeto, "tarefa", ["spec"], [], False)
+        fases = self.fases()
+        self.assertEqual(progresso.situacao(pid, fases, "12")["tarefa"]["status"], "bloqueada")
+        with self.assertRaises(progresso.DependenciaPendente):
+            progresso.verificar_dependencias(pid, fases, "tarefa", "12")
+        with self.assertRaisesRegex(ValueError, "critérios"):
+            progresso.alterar(pid, fases, "12", "spec", "concluir")
+        progresso.alterar(pid, fases, "#12", "spec", "criterio", "Spec revisada", True)
+        estado = progresso.alterar(pid, fases, "12", "spec", "concluir")
+        self.assertTrue(estado["spec"]["pode_aprovar"])
+        self.assertEqual(estado["tarefa"]["pendentes"], ["spec"])
+        estado = progresso.alterar(pid, fases, "12", "spec", "aprovar")
+        self.assertEqual((estado["spec"]["status"], estado["tarefa"]["status"]), ("aprovada", "pendente"))
+        progresso.verificar_dependencias(pid, fases, "tarefa", "12")
+        self.assertEqual(progresso.situacao(pid, fases, "13")["tarefa"]["status"], "bloqueada")
+        estado = progresso.alterar(pid, fases, "12", "spec", "reabrir")
+        self.assertEqual(estado["tarefa"]["status"], "bloqueada")
+
+    def test_etapa_concluida_nao_aceita_nova_conclusao_nem_criterio(self):
+        pid = self.projeto["id"]
+        rotas.definir_regras(self.projeto, "spec", [], ["Revisada", "Revisada"], False)
+        fases = self.fases()
+        self.assertEqual(fases[0]["criterios"], ["Revisada"])
+        progresso.alterar(pid, fases, "5", "spec", "criterio", "Revisada", True)
+        progresso.alterar(pid, fases, "5", "spec", "concluir")
+        for operacao in ("concluir", "criterio"):
+            with self.assertRaisesRegex(ValueError, "reabra"):
+                progresso.alterar(pid, fases, "5", "spec", operacao, "Revisada", False)
+        estado = progresso.alterar(pid, fases, "5", "spec", "reabrir")
+        self.assertFalse(estado["spec"]["criterios"][0]["ok"])
+
+    def test_rodar_checa_dependencia_no_argumento_quando_o_alvo_vem_vazio(self):
+        pid = self.projeto["id"]
+        rotas.definir_regras(self.projeto, "tarefa", ["spec"], [], False)
+        progresso.alterar(pid, self.fases(), "12", "spec", "concluir")
+        rodar = lambda issue: servidor.rodar_acao({"acao": "tarefa", "argumentos": [issue, "feat", "x"], "alvo": ""}, {}, pid)
+        with mock.patch.object(servidor.processos, "abrir_terminal", return_value="ok") as terminal:
+            self.assertTrue(rodar("12")["terminal"])
+            with self.assertRaises(servidor.ErroHttp) as erro:
+                rodar("13")
+        self.assertEqual(terminal.call_count, 1)
+        self.assertEqual(erro.exception.status, 409)
+
+    def test_remover_projeto_apaga_cerebro_e_progresso(self):
+        pid = self.projeto["id"]
+        cerebro.salvar(pid, {"tipo": "risco", "titulo": "x"})
+        progresso.alterar(self.projeto["id"], self.fases(), "1", "tarefa", "reabrir")
+        servidor.remover_projeto({}, {}, pid)
+        self.assertFalse((armazenamento.PASTA / f"cerebro/{pid}.json").exists())
+        self.assertFalse((armazenamento.PASTA / f"progresso/{pid}.json").exists())
 
 
 class TesteTriagem(unittest.TestCase):

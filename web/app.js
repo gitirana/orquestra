@@ -1,4 +1,9 @@
-const estado = {
+import { $, $$, abrirDialogo, api, aviso, esc, normalizar, numero, tempoRelativo, tentar } from "./base.js";
+import { ACOES_CEREBRO, FILTRO_CEREBRO, aoFiltrarCerebro, renderCerebro } from "./cerebro.js";
+import { ACOES_ETAPAS, aoMarcarCriterio, htmlRegras } from "./etapas.js";
+import { ACOES_ISSUES, FILTRO_PADRAO, aoFiltrarIssues, contagemIssues, filtrosIssues, listaIssues } from "./issues.js";
+
+export const estado = {
   projetos: [],
   agentes: {},
   tarefas: {},
@@ -12,60 +17,18 @@ const estado = {
   carregando: false,
   filtroIssues: { ...FILTRO_PADRAO },
   cerebro: null,
+  alvoFluxo: "",
+  progresso: {},
   filtroCerebro: { ...FILTRO_CEREBRO },
 };
 
-const $ = (seletor, raiz = document) => raiz.querySelector(seletor);
-const $$ = (seletor, raiz = document) => [...raiz.querySelectorAll(seletor)];
-const esc = (valor) => String(valor ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const normalizar = (texto) => String(texto ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-const numero = (valor) => Number(valor || 0).toLocaleString("pt-BR");
 const ABAS = [["visao", "Visão geral"], ["cerebro", "Cérebro"], ["fluxo", "Fluxo"], ["execucoes", "Execuções"], ["uso", "Uso"]];
 const ICONE_PASTA = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`;
 const ICONE_DETECTAR = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>`;
 const REVISAO = { APPROVED: ["aprovado", "ok"], CHANGES_REQUESTED: ["mudanças pedidas", "falhou"], REVIEW_REQUIRED: ["aguardando revisão", "pendente"] };
 
-async function api(caminho, opcoes = {}) {
-  const resposta = await fetch(caminho, {
-    method: opcoes.metodo || "GET",
-    headers: { "Content-Type": "application/json", "X-Orquestra-Token": window.TOKEN },
-    body: opcoes.corpo === undefined ? undefined : JSON.stringify(opcoes.corpo),
-  });
-  const dados = await resposta.json().catch(() => ({}));
-  if (!resposta.ok) throw new Error(dados.erro || resposta.statusText);
-  return dados;
-}
-
-let temporizadorAviso;
-function aviso(texto, erro = false) {
-  const caixa = $("#aviso");
-  caixa.textContent = texto;
-  caixa.className = erro ? "erro" : "";
-  caixa.hidden = false;
-  clearTimeout(temporizadorAviso);
-  temporizadorAviso = setTimeout(() => (caixa.hidden = true), erro ? 7000 : 4000);
-}
-
-function tentar(funcao) {
-  return async (...argumentos) => {
-    try {
-      return await funcao(...argumentos);
-    } catch (erro) {
-      aviso(erro.message, true);
-    }
-  };
-}
-
 const projetoAtual = () => estado.projetos.find((p) => p.id === estado.atual);
 const rodando = () => estado.execucoes.filter((e) => e.status === "rodando");
-
-function tempoRelativo(segundos) {
-  const diferenca = Date.now() / 1000 - segundos;
-  if (diferenca < 60) return "agora";
-  if (diferenca < 3600) return `há ${Math.floor(diferenca / 60)} min`;
-  if (diferenca < 86400) return `há ${Math.floor(diferenca / 3600)} h`;
-  return `há ${Math.floor(diferenca / 86400)} d`;
-}
 
 function duracao(execucao) {
   const total = Math.round((execucao.fim || Date.now() / 1000) - execucao.inicio);
@@ -96,6 +59,8 @@ function selecionar(id) {
   estado.aberta = null;
   estado.filtroIssues = { ...FILTRO_PADRAO };
   estado.cerebro = null;
+  estado.alvoFluxo = "";
+  estado.progresso = {};
   estado.filtroCerebro = { ...FILTRO_CEREBRO };
   renderLateral();
   renderProjeto();
@@ -128,6 +93,7 @@ async function carregarAba(forcar = false) {
   if (estado.aba === "visao" && (!estado.github || forcar)) {
     pedidos.push(api(`/api/projetos/${id}/github${forcar ? "?forcar=1" : ""}`).then((g) => (estado.github = g)));
   }
+  if (estado.aba === "fluxo") pedidos.push(api(`/api/projetos/${id}/progresso?alvo=${encodeURIComponent(estado.alvoFluxo)}`).then((p) => (estado.progresso = p)));
   if (estado.aba === "cerebro") pedidos.push(api(`/api/projetos/${id}/cerebro`).then((c) => (estado.cerebro = c)));
   let uso = null;
   if (estado.aba === "uso") pedidos.push(api(`/api/uso?projeto=${id}`).then((u) => (uso = u)));
@@ -239,20 +205,26 @@ function renderFluxo() {
     return;
   }
   const ultima = (u) => (u ? `último: ${esc(u.executor)} · ${esc(u.status)} · ${esc((u.quando || "").replace("T", " "))}` : "ainda não rodou");
+  const temRegras = f.fases.some((fase) => fase.depende.length || fase.criterios.length || fase.aprovacao);
   $("#conteudo").innerHTML = `
     <div class="barra"><span>A ordem da cadeia é a ordem de tentativa; o próximo só roda quando o anterior fica sem cota. As mudanças vão direto para o rotas.json e valem também para o <code>ia</code> no terminal.</span><button class="mini" data-acao="recarregar-fluxo">Recarregar</button></div>
+    <div class="alvo-fluxo">
+      <label>Acompanhar etapas de<input id="alvo-fluxo" placeholder="nº da issue ou outro alvo" value="${esc(estado.alvoFluxo)}"></label>
+      <button class="mini" data-acao="acompanhar-alvo">Ver</button>
+      <span class="dica">${temRegras ? "Dependências, critérios e aprovações são guardados por alvo. Etapas sem argumento valem para o projeto todo." : "Use “Regras” numa etapa para definir dependências, critérios de conclusão e aprovação."}</span>
+    </div>
     ${f.fases
       .map((fase) => `
       <article class="fase-cartao">
-        <div><h3>${esc(fase.nome)}</h3><p>${esc(fase.descricao)}</p><div class="ultima">${ultima(fase.ultima)}</div></div>
+        <div><h3>${esc(fase.nome)}</h3><p>${esc(fase.descricao)}</p><div class="ultima">${ultima(fase.ultima)}</div>${htmlRegras(fase)}</div>
         <div class="etapas">
           ${fase.etapas.map((e) => htmlEtapa(fase, e)).join("")}
           ${fase.encadeia.length ? `<div class="etapa-outra"><span class="tipo">encadeia</span><span>${fase.encadeia.map(esc).join(" → ")}</span></div>` : ""}
         </div>
         <div class="rodar">
-          ${fase.argumentos.map((a) => `<input placeholder="${esc(a)}" data-argumento="${esc(fase.nome)}">`).join("")}
+          ${fase.argumentos.map((a, i) => `<input placeholder="${esc(a)}" data-argumento="${esc(fase.nome)}" value="${i === 0 && /issue|alvo|numero|número/i.test(a) ? esc(estado.alvoFluxo) : ""}">`).join("")}
           <button class="mini" data-acao="rodar-acao" data-fase="${esc(fase.nome)}" data-simular="1">Simular</button>
-          <button class="mini primario" data-acao="rodar-acao" data-fase="${esc(fase.nome)}">${fase.terminal ? "Abrir no terminal" : "Rodar"}</button>
+          <button class="mini primario ${estado.progresso[fase.nome]?.status === "bloqueada" ? "bloqueado" : ""}" data-acao="rodar-acao" data-fase="${esc(fase.nome)}" ${estado.progresso[fase.nome]?.pendentes.length ? `title="Depende de ${esc(estado.progresso[fase.nome].pendentes.join(", "))}"` : ""}>${fase.terminal ? "Abrir no terminal" : "Rodar"}</button>
         </div>
       </article>`)
       .join("")}`;
@@ -339,33 +311,6 @@ async function renderUsoGeral() {
   renderLateral();
   const uso = await api("/api/uso");
   $("#principal").innerHTML = `<header class="cabecalho"><div><h1>Uso geral</h1><div class="sub">Todas as delegações feitas pelo app, em todos os projetos</div></div></header><br>${tabelaUso(uso)}`;
-}
-
-function abrirDialogo(html, aoEnviar, aoAbrir) {
-  const dialogo = $("#dialogo");
-  const formulario = $("#formulario");
-  formulario.innerHTML = html;
-  let enviando = false;
-  formulario.onsubmit = async (evento) => {
-    evento.preventDefault();
-    if (enviando) return;
-    enviando = true;
-    const botoes = $$("button:not([type=button])", formulario);
-    botoes.forEach((b) => (b.disabled = true));
-    try {
-      const depois = await aoEnviar(formulario);
-      if (depois === false) return;
-      dialogo.close();
-      if (typeof depois === "function") tentar(depois)();
-    } catch (erro) {
-      aviso(erro.message, true);
-    } finally {
-      enviando = false;
-      botoes.forEach((b) => (b.disabled = false));
-    }
-  };
-  dialogo.showModal();
-  if (aoAbrir) aoAbrir(formulario);
 }
 
 function linhaLink(link = { rotulo: "", url: "" }, automatico = false) {
@@ -559,7 +504,7 @@ function dialogoIniciarTarefa(numeroAlvo) {
     <div class="linha"><label>Tipo<select name="tipo">${["feat", "fix", "chore", "docs", "test", "refactor"].map((t) => `<option ${t === tipoSugerido ? "selected" : ""}>${t}</option>`).join("")}</select></label><label>Descrição curta<input name="descricao" value="${esc(sugestao)}"></label></div>
     <div class="rodape-dialogo"><div class="direita"><button type="button" data-acao="fechar">Cancelar</button><button class="primario">Iniciar</button></div></div>`,
     async (form) => {
-      await rodarAcao("tarefa", [String(issue.numero), form.elements.tipo.value, form.elements.descricao.value], false);
+      return rodarAcao("tarefa", [String(issue.numero), form.elements.tipo.value, form.elements.descricao.value], false, false, String(issue.numero));
     },
   );
 }
@@ -594,8 +539,19 @@ function cadeiaDe(dados) {
   return [...fase.etapas.find((e) => e.indice === Number(dados.indice)).executores];
 }
 
-async function rodarAcao(acao, argumentos, simular) {
-  const resposta = await api(`/api/projetos/${estado.atual}/fluxo/rodar`, { metodo: "POST", corpo: { acao, argumentos, simular } });
+async function rodarAcao(acao, argumentos, simular, forcar = false, alvo = estado.alvoFluxo) {
+  let resposta;
+  try {
+    resposta = await api(`/api/projetos/${estado.atual}/fluxo/rodar`, { metodo: "POST", corpo: { acao, argumentos, simular, forcar, alvo: alvo || undefined } });
+  } catch (erro) {
+    if (erro.status !== 409) throw erro;
+    abrirDialogo(
+      `<h3>Etapa com dependência pendente</h3><p>${esc(erro.message)}</p>
+      <div class="rodape-dialogo"><div class="direita"><button type="button" data-acao="fechar">Cancelar</button><button class="primario">Rodar mesmo assim</button></div></div>`,
+      async () => () => rodarAcao(acao, argumentos, simular, true, alvo),
+    );
+    return false;
+  }
   if (resposta.terminal) {
     aviso(`Aberto no terminal: ${resposta.comando}`);
     return;
@@ -609,6 +565,7 @@ async function rodarAcao(acao, argumentos, simular) {
 const acoes = {
   ...ACOES_ISSUES,
   ...ACOES_CEREBRO,
+  ...ACOES_ETAPAS,
   "novo-projeto": () => dialogoProjeto(null),
   "editar-projeto": () => dialogoProjeto(projetoAtual()),
   selecionar: (d) => selecionar(d.id),
@@ -743,6 +700,7 @@ document.addEventListener("click", (evento) => {
 
 document.addEventListener("input", aoFiltrarIssues);
 document.addEventListener("input", aoFiltrarCerebro);
+document.addEventListener("change", aoMarcarCriterio);
 
 document.addEventListener("change", (evento) => {
   const alvo = evento.target.closest("[data-acao='trocar-executor']");
@@ -767,3 +725,5 @@ setInterval(
 );
 
 tentar(carregarEstado)();
+
+export { carregarAba, renderFluxo, renderProjeto, responsavel };
