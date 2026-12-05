@@ -17,6 +17,8 @@ const $$ = (seletor, raiz = document) => [...raiz.querySelectorAll(seletor)];
 const esc = (valor) => String(valor ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const numero = (valor) => Number(valor || 0).toLocaleString("pt-BR");
 const ABAS = [["visao", "Visão geral"], ["fluxo", "Fluxo"], ["execucoes", "Execuções"], ["uso", "Uso"]];
+const ICONE_PASTA = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`;
+const ICONE_DETECTAR = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>`;
 const REVISAO = { APPROVED: ["aprovado", "ok"], CHANGES_REQUESTED: ["mudanças pedidas", "falhou"], REVIEW_REQUIRED: ["aguardando revisão", "pendente"] };
 
 async function api(caminho, opcoes = {}) {
@@ -372,17 +374,29 @@ function dialogoProjeto(projeto) {
   const github = p.projeto_github || { dono: "", numero: "" };
   abrirDialogo(
     `<h3>${projeto ? "Editar projeto" : "Novo projeto"}</h3>
-    <label>Pasta local<div class="botoes" style="flex-wrap:nowrap"><input name="caminho" required value="${esc(p.caminho)}" placeholder="C:\\Users\\voce\\Projetos\\app"><button type="button" data-acao="escolher-pasta">Procurar…</button><button type="button" data-acao="detectar">Detectar</button></div></label>
-    <div class="linha"><label>Nome<input name="nome" required value="${esc(p.nome)}"></label><label>Repositório GitHub (dono/nome)<input name="repositorio" value="${esc(p.repositorio)}"></label></div>
-    <div class="linha-3"><label>GitHub Project: dono<input name="github_dono" value="${esc(github.dono)}"></label><label>GitHub Project: número<input name="github_numero" value="${esc(github.numero)}"></label><label>rotas.json (relativo)<input name="rotas" value="${esc(p.rotas)}" placeholder="scripts/ia/rotas.json"></label></div>
-    <label>Links do workflow</label>
-    <div id="links">${(p.links.length ? p.links : [undefined]).map(linhaLink).join("")}</div>
-    <div><button type="button" class="mini" data-acao="adicionar-linha">+ link</button></div>
-    <label>Ferramentas (separadas por vírgula)<input name="ferramentas" value="${esc(p.ferramentas.join(", "))}" placeholder="Claude Code, Antigravity CLI, Codex CLI, Figma, Spec Kit"></label>
-    <label>Notas<textarea name="notas" rows="2">${esc(p.notas)}</textarea></label>
+    <div class="campo">
+      <span class="rotulo-campo">Pasta local</span>
+      <div class="pasta">
+        <div class="campo-com-botao">
+          <input name="caminho" required value="${esc(p.caminho)}" placeholder="Escolha a pasta do projeto" autocomplete="off">
+          <button type="button" class="botao-interno" data-acao="escolher-pasta" title="Abrir o explorador de arquivos">${ICONE_PASTA}<span>Procurar</span></button>
+        </div>
+        <button type="button" class="destaque" data-acao="detectar">${ICONE_DETECTAR}<span>Detectar</span></button>
+      </div>
+      <span class="dica" id="estado-deteccao">${projeto ? "" : "Escolha a pasta para liberar os outros campos."}</span>
+    </div>
+    <fieldset id="campos-projeto" ${projeto ? "" : "disabled"}>
+      <div class="linha"><label>Nome<input name="nome" required value="${esc(p.nome)}"></label><label>Repositório GitHub (dono/nome)<input name="repositorio" value="${esc(p.repositorio)}"></label></div>
+      <div class="linha-3"><label>GitHub Project: dono<input name="github_dono" value="${esc(github.dono)}"></label><label>GitHub Project: número<input name="github_numero" value="${esc(github.numero)}"></label><label>rotas.json (relativo)<input name="rotas" value="${esc(p.rotas)}" placeholder="scripts/ia/rotas.json"></label></div>
+      <span class="rotulo-campo">Links do workflow</span>
+      <div id="links">${(p.links.length ? p.links : [undefined]).map(linhaLink).join("")}</div>
+      <div><button type="button" class="mini" data-acao="adicionar-linha">+ link</button></div>
+      <label>Ferramentas (separadas por vírgula)<input name="ferramentas" value="${esc(p.ferramentas.join(", "))}" placeholder="Claude Code, Antigravity CLI, Codex CLI, Figma, Spec Kit"></label>
+      <label>Notas<textarea name="notas" rows="2">${esc(p.notas)}</textarea></label>
+    </fieldset>
     <div class="rodape-dialogo">
       ${projeto ? `<button type="button" class="perigo" data-acao="remover-projeto">Remover do app</button>` : ""}
-      <div class="direita"><button type="button" data-acao="fechar">Cancelar</button><button class="primario">Salvar</button></div>
+      <div class="direita"><button type="button" data-acao="fechar">Cancelar</button><button class="primario" id="salvar-projeto" ${projeto ? "" : "disabled"}>Salvar</button></div>
     </div>`,
     async (form) => {
       const valor = (nome) => form.elements[nome].value;
@@ -404,7 +418,27 @@ function dialogoProjeto(projeto) {
       await selecionar(salvo.id);
       aviso("Projeto salvo");
     },
+    (form) => {
+      form.addEventListener("input", (evento) => delete evento.target.dataset.auto);
+      form.elements.caminho.addEventListener("keydown", (evento) => {
+        if (evento.key !== "Enter") return;
+        evento.preventDefault();
+        tentar(acoes.detectar)();
+      });
+    },
   );
+}
+
+function liberarCamposDoProjeto(form) {
+  $("#campos-projeto", form).disabled = false;
+  $("#salvar-projeto", form).disabled = false;
+}
+
+function preencherDetectado(form, campo, valor) {
+  const elemento = form.elements[campo];
+  if (!valor || (elemento.value && !elemento.dataset.auto)) return;
+  elemento.value = valor;
+  elemento.dataset.auto = "1";
 }
 
 function dialogoDelegar(tipo, numeroAlvo) {
@@ -567,24 +601,43 @@ const acoes = {
   },
   detectar: async () => {
     const form = $("#formulario");
-    const dados = await api(`/api/detectar?caminho=${encodeURIComponent(form.elements.caminho.value)}`);
-    for (const campo of ["nome", "repositorio", "rotas"]) if (!form.elements[campo].value && dados[campo]) form.elements[campo].value = dados[campo];
-    if (!form.elements.github_dono.value && dados.repositorio) form.elements.github_dono.value = dados.repositorio.split("/")[0];
-    aviso(dados.repositorio ? `Encontrado ${dados.repositorio}` : "Pasta sem remoto do GitHub");
+    const caminho = form.elements.caminho.value.trim();
+    const situacao = $("#estado-deteccao", form);
+    if (!caminho) throw new Error("Escolha a pasta do projeto primeiro");
+    situacao.textContent = "Detectando…";
+    let dados;
+    try {
+      dados = await api(`/api/detectar?caminho=${encodeURIComponent(caminho)}`);
+    } catch (erro) {
+      situacao.textContent = erro.message;
+      throw erro;
+    }
+    preencherDetectado(form, "nome", dados.nome);
+    preencherDetectado(form, "repositorio", dados.repositorio);
+    preencherDetectado(form, "rotas", dados.rotas);
+    preencherDetectado(form, "github_dono", dados.repositorio ? dados.repositorio.split("/")[0] : "");
+    liberarCamposDoProjeto(form);
+    const achados = [dados.repositorio && `repositório ${dados.repositorio}`, dados.rotas && "workflow (rotas.json)"].filter(Boolean);
+    situacao.textContent = achados.length ? `Detectado: ${achados.join(" e ")}. Revise e complete os campos.` : "Nenhum repositório ou workflow encontrado. Preencha os campos à mão.";
   },
   "escolher-pasta": async (d, botao) => {
     const form = $("#formulario");
-    const rotulo = botao.textContent;
+    const situacao = $("#estado-deteccao", form);
     botao.disabled = true;
-    botao.textContent = "Escolha a pasta na janela aberta…";
+    situacao.textContent = "Escolha a pasta na janela do explorador de arquivos…";
     try {
       const { caminho } = await api(`/api/escolher-pasta?inicial=${encodeURIComponent(form.elements.caminho.value)}`);
-      if (!caminho) return;
+      if (!caminho) {
+        situacao.textContent = "Nenhuma pasta selecionada.";
+        return;
+      }
       form.elements.caminho.value = caminho;
       await acoes.detectar();
+    } catch (erro) {
+      situacao.textContent = erro.message;
+      throw erro;
     } finally {
       botao.disabled = false;
-      botao.textContent = rotulo;
     }
   },
   "adicionar-linha": () => $("#links").insertAdjacentHTML("beforeend", linhaLink()),

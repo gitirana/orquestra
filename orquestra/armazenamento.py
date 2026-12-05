@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 import re
@@ -127,30 +128,122 @@ def remover_projeto(identificador):
         _gravar("projetos.json", [p for p in projetos() if p["id"] != identificador])
 
 
-SELETOR_DE_PASTA = (
-    "import sys, tkinter\n"
-    "from tkinter import filedialog\n"
-    "raiz = tkinter.Tk()\n"
-    "raiz.withdraw()\n"
-    "raiz.attributes('-topmost', True)\n"
-    "escolhida = filedialog.askdirectory(parent=raiz, initialdir=sys.argv[1] or None, mustexist=True,\n"
-    "                                    title='Escolha a pasta do projeto')\n"
-    "print(escolhida or '', end='')\n"
-)
+SELETOR_TK = """import sys, tkinter
+from tkinter import filedialog
+raiz = tkinter.Tk()
+raiz.attributes('-alpha', 0.0)
+raiz.attributes('-topmost', True)
+raiz.geometry('1x1+200+200')
+raiz.lift()
+raiz.focus_force()
+raiz.update()
+escolhida = filedialog.askdirectory(parent=raiz, initialdir=sys.argv[1] or None, mustexist=True,
+                                    title='Escolha a pasta do projeto')
+raiz.destroy()
+print(escolhida or '', end='')
+"""
+
+SELETOR_WINDOWS_CS = r"""
+using System;
+using System.Runtime.InteropServices;
+public static class SeletorDePasta {
+    [ComImport, Guid("DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7")]
+    private class FileOpenDialog {}
+    [ComImport, Guid("42f85136-db7e-439c-85f1-e4075d135fc8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IFileDialog {
+        [PreserveSig] int Show(IntPtr parent);
+        void SetFileTypes(uint quantidade, IntPtr tipos);
+        void SetFileTypeIndex(uint indice);
+        void GetFileTypeIndex(out uint indice);
+        void Advise(IntPtr eventos, out uint cookie);
+        void Unadvise(uint cookie);
+        void SetOptions(uint opcoes);
+        void GetOptions(out uint opcoes);
+        void SetDefaultFolder(IShellItem item);
+        void SetFolder(IShellItem item);
+        void GetFolder(out IShellItem item);
+        void GetCurrentSelection(out IShellItem item);
+        void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string nome);
+        void GetFileName([MarshalAs(UnmanagedType.LPWStr)] out string nome);
+        void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string titulo);
+        void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string rotulo);
+        void SetFileNameLabel([MarshalAs(UnmanagedType.LPWStr)] string rotulo);
+        void GetResult(out IShellItem item);
+    }
+    [ComImport, Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IShellItem {
+        void BindToHandler(IntPtr contexto, ref Guid manipulador, ref Guid interfaceId, out IntPtr resultado);
+        void GetParent(out IShellItem pai);
+        void GetDisplayName(uint tipo, [MarshalAs(UnmanagedType.LPWStr)] out string nome);
+    }
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
+    private static extern void SHCreateItemFromParsingName(string caminho, IntPtr contexto, ref Guid interfaceId, out IShellItem item);
+
+    public static string Escolher(IntPtr dono, string inicial, string titulo) {
+        IFileDialog dialogo = (IFileDialog)new FileOpenDialog();
+        dialogo.SetOptions(0x20 | 0x40 | 0x800);
+        dialogo.SetTitle(titulo);
+        dialogo.SetOkButtonLabel("Selecionar pasta");
+        if (!string.IsNullOrEmpty(inicial) && System.IO.Directory.Exists(inicial)) {
+            Guid interfaceId = new Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE");
+            IShellItem pasta;
+            SHCreateItemFromParsingName(inicial, IntPtr.Zero, ref interfaceId, out pasta);
+            dialogo.SetFolder(pasta);
+        }
+        if (dialogo.Show(dono) != 0) return "";
+        IShellItem resultado;
+        dialogo.GetResult(out resultado);
+        string caminho;
+        resultado.GetDisplayName(0x80058000, out caminho);
+        return caminho;
+    }
+}
+"""
+
+SELETOR_WINDOWS = r"""
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Windows.Forms
+$dono = New-Object System.Windows.Forms.Form -Property @{
+    TopMost = $true; ShowInTaskbar = $false; Opacity = 0; StartPosition = 'CenterScreen'; Width = 1; Height = 1
+}
+$dono.Show()
+$dono.Activate()
+try {
+    Add-Type -TypeDefinition $env:ORQUESTRA_SELETOR_CS
+    $caminho = [SeletorDePasta]::Escolher($dono.Handle, $env:ORQUESTRA_INICIAL, 'Escolha a pasta do projeto')
+} catch {
+    $dialogo = New-Object System.Windows.Forms.FolderBrowserDialog
+    $dialogo.Description = 'Escolha a pasta do projeto'
+    $dialogo.SelectedPath = $env:ORQUESTRA_INICIAL
+    $caminho = if ($dialogo.ShowDialog($dono) -eq 'OK') { $dialogo.SelectedPath } else { '' }
+}
+$dono.Close()
+[Console]::Out.Write($caminho)
+"""
+
+
+def _comando_seletor(inicial):
+    if os.name == "nt" and processos.existe("powershell"):
+        codificado = base64.b64encode(SELETOR_WINDOWS.encode("utf-16-le")).decode("ascii")
+        ambiente = dict(os.environ, ORQUESTRA_INICIAL=inicial, ORQUESTRA_SELETOR_CS=SELETOR_WINDOWS_CS)
+        return ["powershell", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-EncodedCommand", codificado], ambiente
+    return [sys.executable, "-c", SELETOR_TK, inicial], None
 
 
 def escolher_pasta(inicial=""):
-    if not inicial:
+    if not inicial or not Path(inicial).expanduser().is_dir():
         caminhos = [Path(p["caminho"]) for p in projetos() if Path(p["caminho"]).is_dir()]
         inicial = str(caminhos[-1].parent) if caminhos else str(Path.home())
+    comando, ambiente = _comando_seletor(inicial)
     try:
-        resultado = subprocess.run([sys.executable, "-c", SELETOR_DE_PASTA, inicial], capture_output=True, text=True,
-                                   encoding="utf-8", errors="replace", timeout=900,
-                                   creationflags=processos.SEM_JANELA)
+        resultado = subprocess.run(processos.resolver(comando), capture_output=True, text=True, encoding="utf-8",
+                                   errors="replace", timeout=900, creationflags=processos.SEM_JANELA, env=ambiente)
     except subprocess.TimeoutExpired:
         return {"caminho": ""}
     if resultado.returncode != 0:
-        raise ValueError("Não foi possível abrir o seletor de pastas (o Python precisa do tkinter)")
+        detalhe = (resultado.stderr or "").strip().splitlines()[-1:] or [""]
+        raise ValueError(f"Não foi possível abrir o seletor de pastas. {detalhe[0]}".strip())
     escolhida = resultado.stdout.strip()
     return {"caminho": str(Path(escolhida)) if escolhida else ""}
 
