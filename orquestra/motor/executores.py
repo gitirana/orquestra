@@ -4,6 +4,7 @@ import sys
 
 from .. import processos
 from .cota import sem_cota
+from .entrega import PELO_ARGUMENTO, PELO_STDIN, entregar
 from .erros import Cancelada, Parada, SemCota
 from .interpretador import interpretar
 from .prompt import bash
@@ -52,10 +53,15 @@ def rodar(nome, definicao, prompt, raiz, console):
         raise SemCota(f"{definicao['comando'][0]} não está instalado")
     if definicao.get("interativo"):
         return _rodar_interativo(nome, definicao, prompt, raiz)
-    pelo_stdin = definicao.get("stdin", True)
-    processo = abrir(definicao["comando"] + ([] if pelo_stdin else [prompt]), raiz, pelo_stdin)
-    if pelo_stdin:
-        _enviar(processo, prompt)
+    modo = PELO_STDIN if definicao.get("stdin", True) else PELO_ARGUMENTO
+    with entregar(definicao["comando"], prompt, raiz, modo) as (comando, entrada):
+        return _acompanhar_ia(nome, definicao, comando, entrada, raiz, console)
+
+
+def _acompanhar_ia(nome, definicao, comando, entrada, raiz, console):
+    processo = abrir(comando, raiz, entrada is not None)
+    if entrada is not None:
+        _enviar(processo, entrada)
     brutas = []
     leitura_final = {"resultado": None, "erro": False}
 

@@ -133,16 +133,14 @@
     "agy": {
       "comando": [
         "agy",
-        "-p",
-        "--input-format",
-        "text",
         "--add-dir",
         ".",
         "--dangerously-skip-permissions",
         "--print-timeout",
-        "20m"
+        "20m",
+        "-p"
       ],
-      "stdin": true
+      "stdin": false
     },
     "codex": {
       "comando": [

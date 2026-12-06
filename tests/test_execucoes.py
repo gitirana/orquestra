@@ -75,6 +75,18 @@ class TesteCadeiaDeAgentes(unittest.TestCase):
             execucoes.detalhe("naoexiste")
 
 
+    def test_agente_com_prompt_por_argumento(self):
+        ler = ("import pathlib, sys; pedido = sys.argv[-1]; "
+               "arquivo = pedido.split(' ')[3] if pedido.startswith('Leia o arquivo') else None; "
+               "print('arquivo' if arquivo else 'argumento', len(pathlib.Path(arquivo).read_text(encoding='utf-8')) "
+               "if arquivo else len(pedido))")
+        agentes.salvar({"arg": agente_falso(ler) | {"prompt": "argumento"}})
+        curto = concluir(self.iniciar("arg", prompt="abc"))
+        self.assertIn("argumento 3", curto["linhas"])
+        longo = concluir(self.iniciar("arg", prompt="y" * 30000))
+        self.assertIn("arquivo 30000", longo["linhas"])
+        self.assertEqual(list((Path(self.projeto["caminho"]) / ".ai" / "prompts").iterdir()), [])
+
 class TesteComandoDoFluxo(unittest.TestCase):
     def setUp(self):
         self.projeto = projetos.salvar({"nome": "fluxo", "caminho": tempfile.mkdtemp()})

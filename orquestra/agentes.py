@@ -1,7 +1,11 @@
 from . import armazenamento
+from .motor.entrega import PELO_ARGUMENTO, PELO_STDIN
 
 ARQUIVO = "agentes.json"
 CAMPOS_OBRIGATORIOS = ("comando_edicao", "comando_leitura", "modelos")
+MODOS_DE_PROMPT = (PELO_STDIN, PELO_ARGUMENTO)
+SINAL_AGY_ANTIGO = "--input-format"
+CAMPOS_DO_COMANDO_AGY = ("comando_edicao", "comando_leitura", "prompt")
 
 FERRAMENTAS_EDICAO = ("Read Edit Write Grep Glob Bash(git *) Bash(gh *) Bash(bash scripts/*) "
                       "Bash(python scripts/*) Bash(npm *) Bash(melos *) Bash(dart *) Bash(flutter *)")
@@ -31,9 +35,9 @@ AGENTES_PADRAO = {
     },
     "agy": {
         "rotulo": "Antigravity CLI",
-        "comando_edicao": ["agy", "-p", "--input-format", "text", "--add-dir", ".",
-                           "--dangerously-skip-permissions", "--print-timeout", "20m"],
-        "comando_leitura": ["agy", "-p", "--input-format", "text", "--add-dir", ".", "--print-timeout", "20m"],
+        "comando_edicao": ["agy", "--add-dir", ".", "--dangerously-skip-permissions", "--print-timeout", "20m", "-p"],
+        "comando_leitura": ["agy", "--add-dir", ".", "--print-timeout", "20m", "-p"],
+        "prompt": PELO_ARGUMENTO,
         "args_modelo": [],
         "modelos": ["padrão"],
         "formato": "texto",
@@ -43,7 +47,15 @@ AGENTES_PADRAO = {
 
 
 def listar():
-    return armazenamento.ler_json(ARQUIVO, AGENTES_PADRAO)
+    return _atualizar_agy(armazenamento.ler_json(ARQUIVO, AGENTES_PADRAO))
+
+
+def _atualizar_agy(dados):
+    agy = dados.get("agy")
+    if isinstance(agy, dict) and SINAL_AGY_ANTIGO in agy.get("comando_edicao", []):
+        padrao = AGENTES_PADRAO["agy"]
+        dados["agy"] = {**agy, **{campo: padrao[campo] for campo in CAMPOS_DO_COMANDO_AGY}}
+    return dados
 
 
 def _validar(dados):
@@ -53,6 +65,8 @@ def _validar(dados):
         for campo in CAMPOS_OBRIGATORIOS:
             if not isinstance(agente.get(campo), list) or not agente[campo]:
                 raise ValueError(f"{nome}: '{campo}' precisa ser uma lista não vazia")
+        if agente.get("prompt", PELO_STDIN) not in MODOS_DE_PROMPT:
+            raise ValueError(f"{nome}: 'prompt' precisa ser {' ou '.join(MODOS_DE_PROMPT)}")
 
 
 def salvar(dados):

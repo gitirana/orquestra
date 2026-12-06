@@ -13,7 +13,7 @@ from unittest import mock
 import apoio
 
 from orquestra import processos
-from orquestra.motor import Cancelada, Console, Motor, Parada, Projeto
+from orquestra.motor import Cancelada, Console, Motor, Parada, Projeto, entrega
 from orquestra.motor.cli import principal
 from orquestra.motor.registro import eventos
 
@@ -186,6 +186,46 @@ class TesteProcessos(unittest.TestCase):
             Motor(projeto, console).rodar("x")
         self.assertEqual([e["executor"] for e in eventos(projeto)], ["cota"])
 
+
+class TestePromptPorArgumento(unittest.TestCase):
+    LER_ARGUMENTO = ("import pathlib, sys; pedido = sys.argv[-1]; "
+                     "arquivo = pedido.split(' ')[3] if pedido.startswith('Leia o arquivo') else None; "
+                     "texto = pathlib.Path(arquivo).read_text(encoding='utf-8') if arquivo else pedido; "
+                     "print('arquivo' if arquivo else 'argumento', len(texto), texto[:5])")
+
+    def rodar(self, prompt):
+        projeto = criar_projeto({"x": acao_ia(["arg"], prompt={"texto": prompt})}, executores={
+            "arg": {"comando": ["python", "-c", self.LER_ARGUMENTO], "stdin": False}})
+        console = ConsoleDeTeste()
+        Motor(projeto, console).rodar("x")
+        return projeto, console.linhas
+
+    def test_prompt_curto_vai_como_argumento(self):
+        _, linhas = self.rodar("curto\ncom linhas")
+        self.assertIn("argumento 16 curto", linhas)
+
+    def test_atalho_cmd_no_windows_e_detectado(self):
+        with mock.patch.object(entrega.os, "name", "nt"):
+            with mock.patch.object(entrega.shutil, "which", return_value="C:\\npm\\agy.CMD"):
+                self.assertTrue(entrega.passa_pelo_cmd("agy"))
+            with mock.patch.object(entrega.shutil, "which", return_value="C:\\bin\\agy.exe"):
+                self.assertFalse(entrega.passa_pelo_cmd("agy"))
+
+    def test_atalho_cmd_sempre_recebe_o_prompt_por_arquivo(self):
+        prompt = 'linha 1\n"aspas" & 100% | <x> ^'
+        raiz = Path(tempfile.mkdtemp())
+        with mock.patch.object(entrega, "passa_pelo_cmd", return_value=True):
+            with entrega.entregar(["agy", "-p"], prompt, raiz, "argumento") as (comando, entrada):
+                arquivo = raiz / comando[-1].split(" ")[3]
+                self.assertEqual(arquivo.read_text(encoding="utf-8"), prompt)
+                self.assertIsNone(entrada)
+                self.assertNotIn("\n", comando[-1])
+        self.assertFalse(arquivo.exists())
+
+    def test_prompt_longo_vai_por_arquivo_temporario(self):
+        projeto, linhas = self.rodar("longo" + "x" * 30000)
+        self.assertIn("arquivo 30005 longo", linhas)
+        self.assertEqual(list((projeto.raiz / ".ai" / "prompts").iterdir()), [])
 
 class TesteOutrasEtapas(unittest.TestCase):
     def test_argumentos_faltando(self):
