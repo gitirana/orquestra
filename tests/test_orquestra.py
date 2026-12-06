@@ -7,7 +7,7 @@ from unittest import mock
 
 import apoio
 
-from orquestra import armazenamento, cerebro, execucoes, gh, github, processos, progresso, projetos, referencias, rotas, servidor, tarefas, triagem
+from orquestra import armazenamento, cerebro, erros, execucoes, gh, github, processos, progresso, projetos, referencias, rotas, servidor, tarefas, triagem
 from orquestra.api import Requisicao
 
 FLUXO = textwrap.dedent('''
@@ -158,7 +158,7 @@ class TesteCerebro(unittest.TestCase):
         self.assertEqual(referencias.resolver("conversa com o autor")["tipo"], "nota")
 
     def test_salvar_editar_e_validar(self):
-        registro = cerebro.salvar("cer1", {"tipo": "decisao", "titulo": " Só stdlib ", "fontes": "#3, CLAUDE.md\n#3"})
+        registro = cerebro.salvar("cer1", {"tipo": "decisao", "titulo": " Só stdlib ", "fontes": "#3\nCLAUDE.md\n\n#3"})
         self.assertEqual(registro["fontes"], ["#3", "CLAUDE.md"])
         editado = cerebro.salvar("cer1", {**registro, "situacao": "resolvido"})
         self.assertEqual((editado["id"], editado["criado"]), (registro["id"], registro["criado"]))
@@ -169,6 +169,17 @@ class TesteCerebro(unittest.TestCase):
             cerebro.registros("../fora")
         cerebro.remover("cer1", registro["id"])
         self.assertEqual(cerebro.registros("cer1"), [])
+
+    def test_fontes_sao_separadas_so_por_linha(self):
+        registro = cerebro.salvar("cer3", {"tipo": "risco", "titulo": "x", "fontes": "conversa com o autor, ontem\nhttps://x.dev/a,b;c"})
+        self.assertEqual(registro["fontes"], ["conversa com o autor, ontem", "https://x.dev/a,b;c"])
+
+    def test_salvar_registro_removido_nao_o_recria(self):
+        registro = cerebro.salvar("cer4", {"tipo": "duvida", "titulo": "Some"})
+        cerebro.remover("cer4", registro["id"])
+        with self.assertRaises(erros.NaoEncontrado):
+            cerebro.salvar("cer4", {**registro, "situacao": "resolvido"})
+        self.assertEqual(cerebro.registros("cer4"), [])
 
     def test_contexto_prioriza_o_alvo_e_ignora_resolvidos(self):
         cerebro.salvar("cer2", {"tipo": "risco", "titulo": "Risco geral"})

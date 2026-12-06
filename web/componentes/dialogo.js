@@ -37,7 +37,7 @@ export function abrirDialogo(html, aoEnviar, aoAbrir) {
       botoes.forEach((b) => (b.disabled = false));
     }
   };
-  dialogo.showModal();
+  if (!dialogo.open) dialogo.showModal();
   if (aoAbrir) aoAbrir(formulario);
 }
 

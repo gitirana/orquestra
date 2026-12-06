@@ -154,6 +154,15 @@ class TesteRotaNoMotor(unittest.TestCase):
         saida = Path(projeto["caminho"]) / ".ai" / "texto" / "x.txt"
         self.assertEqual(saida.read_text(encoding="utf-8"), "feat: mensagem")
 
+    def test_uso_soma_as_etapas_de_ia(self):
+        evento = {"type": "result", "subtype": "success", "result": "ok", "total_cost_usd": 0.5,
+                  "usage": {"input_tokens": 10, "output_tokens": 2}}
+        executor = self.executor(f"print({json.dumps(json.dumps(evento))})", formato="claude-stream")
+        etapa = {"tipo": "ia", "prompt": {"texto": "oi"}, "executores": ["claude"]}
+        projeto = self.criar({"x": {"argumentos": ["n"], "etapas": [etapa, etapa]}}, {"claude": executor})
+        final = concluir(execucoes.iniciar_rota(projeto, "x", "x", ["1"], False))
+        self.assertEqual((final["uso"]["entrada"], final["uso"]["saida"], final["uso"]["custo"]), (20, 4, 1.0))
+
 
 class TesteMontagem(unittest.TestCase):
     def test_cadeia_nunca_usa_opus_como_reserva(self):

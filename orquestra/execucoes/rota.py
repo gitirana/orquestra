@@ -2,6 +2,8 @@ from ..motor import Cancelada, Console, Motor, Parada
 from .executor import finalizar
 from .modelo import ERRO, OK
 
+USO_SOMAVEL = ("entrada", "saida", "cache_lido", "cache_criado", "custo", "turnos")
+
 
 class ConsoleDaExecucao(Console):
     def __init__(self, execucao):
@@ -33,7 +35,9 @@ class ConsoleDaExecucao(Console):
         self.execucao.tentar(executor, status, **detalhes)
 
     def uso(self, dados):
-        self.execucao.uso.update(dados)
+        atual = self.execucao.uso
+        for chave, valor in dados.items():
+            atual[chave] = (atual.get(chave) or 0) + (valor or 0) if chave in USO_SOMAVEL else valor
 
 
 def rodar_rota(execucao, projeto, acao, argumentos, simular):
