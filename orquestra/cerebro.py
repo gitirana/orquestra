@@ -70,6 +70,25 @@ def salvar(projeto_id, dados):
     return novo
 
 
+def adicionar_automaticos(projeto_id, itens):
+    novos = []
+    with _trava:
+        lista = registros(projeto_id)
+        existentes = {(r["tipo"], r["titulo"].casefold()) for r in lista}
+        agora = time.time()
+        for tipo, titulo, fontes in itens:
+            chave = (tipo, titulo.casefold())
+            if tipo not in TIPOS or not titulo or chave in existentes:
+                continue
+            existentes.add(chave)
+            novos.append({"id": uuid.uuid4().hex[:8], "tipo": tipo, "titulo": titulo, "texto": "",
+                          "fontes": _fontes(fontes), "situacao": "aberto", "origem": "automatico",
+                          "criado": agora, "atualizado": agora})
+        if novos:
+            armazenamento.gravar_json(_arquivo(projeto_id), lista + novos)
+    return novos
+
+
 def remover_tudo(projeto_id):
     with _trava:
         armazenamento.remover_json(_arquivo(projeto_id))

@@ -1,3 +1,4 @@
+import re
 import threading
 
 from .. import erros, processos
@@ -45,8 +46,13 @@ def iniciar_comando(projeto, titulo, comando):
     return _disparar(execucao, rodar_comando, comando)
 
 
+def _alvo_do_fluxo(argumentos):
+    encontrado = re.fullmatch(r"#?(\d+)", str(argumentos[0]).strip()) if argumentos else None
+    return {"numero": int(encontrado.group(1))} if encontrado else {}
+
+
 def iniciar_rota(projeto, titulo, acao, argumentos, simular):
-    execucao = Execucao(projeto, titulo, {}, TIPO_FLUXO)
+    execucao = Execucao(projeto, titulo, _alvo_do_fluxo(argumentos), TIPO_FLUXO)
     execucao.agente = "motor"
     rotas = Projeto(projeto["caminho"], projeto.get("rotas"))
     return _disparar(execucao, rodar_rota, rotas, acao, argumentos, simular)

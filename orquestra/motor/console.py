@@ -20,3 +20,6 @@ class Console:
 
     def uso(self, dados):
         pass
+
+    def complemento(self):
+        return ""

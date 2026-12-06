@@ -7,7 +7,7 @@ from unittest import mock
 
 from apoio import agente_falso, esperar, esperar_linha
 
-from orquestra import agentes, execucoes, projetos
+from orquestra import agentes, cerebro, execucoes, projetos
 from orquestra.execucoes import estatisticas, executor, modelo
 from orquestra.motor import interpretador
 
@@ -131,6 +131,32 @@ class TesteRotaNoMotor(unittest.TestCase):
         self.assertIn("recebi ok", final["linhas"])
         log = Path(projeto["caminho"]) / ".ai" / "logs" / "fluxo.jsonl"
         self.assertEqual(len(log.read_text(encoding="utf-8").splitlines()), 2)
+
+    def test_fluxo_alimenta_o_cerebro_com_o_resumo_do_agente(self):
+        bloco = '```resumo\n{"feito": ["x"], "pendencias": ["Falta teste"], "aprendizados": ["Use o cache"]}\n```'
+        projeto = self.criar({"x": self.acao("eco")}, {
+            "eco": self.executor("print('recebi'); print(%r)" % bloco),
+        })
+        final = concluir(execucoes.iniciar_rota(projeto, "x 66", "x", ["66"], False))
+        self.assertEqual(final["status"], "ok")
+        self.assertEqual(final["alvo"], {"numero": 66})
+        titulos = {(r["tipo"], r["titulo"]): r["fontes"] for r in cerebro.registros(projeto["id"])}
+        self.assertEqual(titulos[("aprendizado", "Use o cache")], ["#66", f"exec:{final['id']}"])
+        self.assertIn(("duvida", "Falta teste"), titulos)
+        concluir(execucoes.iniciar_rota(projeto, "x 66", "x", ["66"], False))
+        self.assertEqual(len(cerebro.registros(projeto["id"])), 2)
+
+    def test_prompt_do_fluxo_inclui_a_instrucao_do_resumo(self):
+        projeto = self.criar({"x": self.acao("eco")}, {"eco": {"comando": ["python", "-c", "import sys; print(sys.stdin.read())"], "stdin": True}})
+        final = concluir(execucoes.iniciar_rota(projeto, "x 1", "x", ["1"], False))
+        self.assertIn("bloco de código com a linguagem `resumo`", "\n".join(final["linhas"]))
+
+    def test_etapa_com_saida_em_arquivo_nao_recebe_a_instrucao_do_resumo(self):
+        projeto = self.criar({"x": self.acao("eco", saida="out.txt")},
+                             {"eco": {"comando": ["python", "-c", "import sys; print(sys.stdin.read())"], "stdin": True}})
+        final = concluir(execucoes.iniciar_rota(projeto, "x 1", "x", ["1"], False))
+        self.assertNotIn("`resumo`", (Path(projeto["caminho"]) / "out.txt").read_text(encoding="utf-8"))
+        self.assertEqual(final["status"], "ok")
 
     def test_erro_do_executor_vira_erro_da_execucao(self):
         projeto = self.criar({"x": self.acao("quebra")}, {"quebra": self.executor("sys.exit(2)")})
