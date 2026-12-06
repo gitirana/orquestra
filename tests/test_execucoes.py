@@ -151,6 +151,13 @@ class TesteRotaNoMotor(unittest.TestCase):
         final = concluir(execucoes.iniciar_rota(projeto, "x 1", "x", ["1"], False))
         self.assertIn("bloco de código com a linguagem `resumo`", "\n".join(final["linhas"]))
 
+    def test_etapa_com_saida_em_arquivo_nao_recebe_a_instrucao_do_resumo(self):
+        projeto = self.criar({"x": self.acao("eco", saida="out.txt")},
+                             {"eco": {"comando": ["python", "-c", "import sys; print(sys.stdin.read())"], "stdin": True}})
+        final = concluir(execucoes.iniciar_rota(projeto, "x 1", "x", ["1"], False))
+        self.assertNotIn("`resumo`", (Path(projeto["caminho"]) / "out.txt").read_text(encoding="utf-8"))
+        self.assertEqual(final["status"], "ok")
+
     def test_erro_do_executor_vira_erro_da_execucao(self):
         projeto = self.criar({"x": self.acao("quebra")}, {"quebra": self.executor("sys.exit(2)")})
         final = concluir(execucoes.iniciar_rota(projeto, "x", "x", ["1"], False))

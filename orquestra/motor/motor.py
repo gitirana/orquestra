@@ -82,7 +82,7 @@ class Motor:
     def _etapa_ia(self, nome, etapa, valores):
         cadeia = self._cadeia(etapa)
         texto = prompts.montar(etapa["prompt"], valores, self.projeto.raiz)
-        complemento = self.console.complemento()
+        complemento = "" if etapa.get("saida") else self.console.complemento()
         if complemento:
             texto = f"{texto}\n\n{complemento}"
         saida = formatar(etapa["saida"], valores) if etapa.get("saida") else None
