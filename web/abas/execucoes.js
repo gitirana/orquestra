@@ -18,12 +18,33 @@ export function resumoUso(uso) {
   return uso.prompt_caracteres ? `prompt de ${numero(uso.prompt_caracteres)} caracteres` : "";
 }
 
+const STATUS_EXECUCAO = {
+  rodando: ["rodando", "info"],
+  ok: ["concluída", "ok"],
+  erro: ["falhou", "erro"],
+  "sem executor": ["sem executor", "erro"],
+  cancelada: ["cancelada", "alerta"],
+};
+
+export function seloStatus(status) {
+  const [rotulo, classe] = STATUS_EXECUCAO[status] || [status, ""];
+  return `<span class="selo status-exec ${classe}">${esc(rotulo)}</span>`;
+}
+
 function itemExecucao(e) {
   return `
     <button class="item-exec ${e.id === estado.aberta ? "aberta" : ""}" data-acao="abrir-execucao" data-id="${e.id}">
-      <div><span class="status-ponto ${esc(e.status)}"></span><strong>${esc(e.titulo)}</strong></div>
-      <div class="meta"><span>${esc(e.agente)}</span><span>${esc(e.status)}</span><span>${duracao(e.inicio, e.fim)}</span><span>${tempoRelativo(e.inicio)}</span></div>
+      <div class="item-exec-topo"><strong>${esc(e.titulo)}</strong>${seloStatus(e.status)}</div>
+      <div class="meta"><span>${esc(e.agente)}</span><span>${duracao(e.inicio, e.fim)}</span><span>${tempoRelativo(e.inicio)}</span></div>
     </button>`;
+}
+
+const htmlListaExecucoes = () => estado.execucoes.map(itemExecucao).join("") || `<div class="vazio">Nenhuma execução ainda</div>`;
+
+function atualizarListaExecucoes() {
+  const lista = $(".lista-exec");
+  if (!lista) return renderExecucoes();
+  lista.innerHTML = htmlListaExecucoes();
 }
 
 function painelLog(aberta) {
@@ -42,7 +63,7 @@ export function renderExecucoes() {
   const aberta = lista.find((e) => e.id === estado.aberta);
   $("#conteudo").innerHTML = `
     <div class="execucoes">
-      <div class="lista-exec">${lista.map(itemExecucao).join("") || `<div class="vazio">Nenhuma execução ainda</div>`}</div>
+      <div class="lista-exec">${htmlListaExecucoes()}</div>
       <div class="log-painel">${painelLog(aberta)}</div>
     </div>`;
   if (aberta) {
@@ -83,7 +104,7 @@ export async function acompanharRodando() {
   if (estado.aba === "execucoes" && aberta?.status === "rodando" && !rodando().some((e) => e.id === estado.aberta)) renderExecucoes();
 }
 
-export const ABA_EXECUCOES = { id: "execucoes", rotulo: "Execuções", carregar: carregarResumos, render: renderExecucoes };
+export const ABA_EXECUCOES = { id: "execucoes", rotulo: "Execuções", carregar: carregarResumos, render: renderExecucoes, atualizar: atualizarListaExecucoes };
 
 export const ACOES_EXECUCOES = {
   "ir-execucao": (d) => abrirExecucao(d.id),

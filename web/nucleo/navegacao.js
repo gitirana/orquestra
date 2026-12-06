@@ -4,6 +4,7 @@ import { $, $$, esc } from "./dom.js";
 import { estado, projetoAtual, rodando, trocarProjeto } from "./estado.js";
 import { linkExterno } from "../componentes/links.js";
 import { htmlNotas } from "../componentes/notas.js";
+import { marcarAtualizacao } from "./atualizacao.js";
 
 const LINKS_EM_DESTAQUE = 4;
 
@@ -72,12 +73,17 @@ export function renderProjeto() {
   $("#principal").innerHTML = `
     <header class="cabecalho">
       <div><h1>${esc(p.nome)}</h1><div class="sub">${esc(p.caminho)}${repositorio}</div></div>
-      <div class="botoes"><button class="secundario" data-acao="editar-projeto">Editar</button></div>
+      <div class="botoes">
+        <span class="dica" id="ultima-atualizacao"></span>
+        <button class="secundario" data-acao="atualizar" data-rotulo="Atualizar dados">Atualizar dados</button>
+        <button class="secundario" data-acao="editar-projeto">Editar</button>
+      </div>
     </header>
     ${htmlChips(destaques, outros, p.ferramentas)}
     ${htmlNotas(p.secoes)}
     <nav class="abas">${abas.map((aba) => `<button class="aba ${estado.aba === aba.id ? "ativa" : ""}" data-acao="aba" data-aba="${aba.id}">${aba.rotulo}</button>`).join("")}</nav>
     <section id="conteudo"><div class="dica">Carregando…</div></section>`;
+  marcarAtualizacao();
 }
 
 function pedidosComuns(id, forcar) {
@@ -106,11 +112,19 @@ export async function carregarAba(forcar = false) {
   if (id !== estado.atual || aba !== abaAtual() || !$("#conteudo")) return;
   renderAba(aba);
   renderLateral();
+  marcarAtualizacao();
 }
 
 export function renderAbaAtual() {
   const aba = abaAtual();
   if (aba && $("#conteudo")) renderAba(aba);
+}
+
+export function atualizarAbaAtual() {
+  const aba = abaAtual();
+  if (!aba || !$("#conteudo")) return;
+  if (aba.atualizar) aba.atualizar();
+  else renderAba(aba);
 }
 
 export function abrirAba(id) {
@@ -127,7 +141,16 @@ export function abrirExecucao(id) {
 export const ACOES_NAVEGACAO = {
   selecionar: (d) => selecionar(d.id),
   aba: (d) => abrirAba(d.aba),
-  atualizar: () => carregarAba(true),
+  atualizar: async (_, botao) => {
+    botao.disabled = true;
+    botao.textContent = "Atualizando…";
+    try {
+      await carregarAba(true);
+    } finally {
+      botao.disabled = false;
+      botao.textContent = botao.dataset.rotulo || "Atualizar";
+    }
+  },
   "alternar-menu": (d, botao) => {
     const painel = $(`#menu-${d.menu}`);
     const abrir = painel.hidden;
