@@ -5,7 +5,10 @@ import sys
 from .. import processos
 from .cota import sem_cota
 from .erros import Cancelada, Parada, SemCota
+from .interpretador import interpretar
 from .prompt import bash
+
+FORMATO_TEXTO = "texto"
 
 
 def resolver(comando):
@@ -53,21 +56,30 @@ def rodar(nome, definicao, prompt, raiz, console):
     processo = abrir(definicao["comando"] + ([] if pelo_stdin else [prompt]), raiz, pelo_stdin)
     if pelo_stdin:
         _enviar(processo, prompt)
-    linhas = []
+    brutas = []
+    leitura_final = {"resultado": None, "erro": False}
 
     def ler_linha(linha):
-        console.escrever(linha.rstrip("\n"))
-        linhas.append(linha)
+        brutas.append(linha)
+        leitura = interpretar(linha, definicao.get("formato", FORMATO_TEXTO))
+        if leitura.uso:
+            console.uso(leitura.uso)
+            leitura_final["erro"] = leitura_final["erro"] or leitura.uso.get("erro", False)
+        if leitura.resultado is not None:
+            leitura_final["resultado"] = leitura.resultado
+        if leitura.texto is not None:
+            console.escrever(leitura.texto)
 
     codigo = acompanhar(processo, console, ler_linha)
     if console.cancelada:
         raise Cancelada("Execução cancelada")
-    texto = "".join(linhas)
-    if codigo != 0 and sem_cota(texto):
+    texto = "".join(brutas)
+    falhou = codigo != 0 or leitura_final["erro"]
+    if falhou and sem_cota(texto):
         raise SemCota(f"{nome} sem cota")
-    if codigo != 0:
+    if falhou:
         raise Parada(f"{nome} terminou com código {codigo}; corrija e rode de novo")
-    return texto
+    return texto if leitura_final["resultado"] is None else leitura_final["resultado"]
 
 
 def _enviar(processo, prompt):

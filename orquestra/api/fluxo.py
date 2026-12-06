@@ -37,7 +37,11 @@ def registrar(roteador):
         comando, terminal = rotas.comando_acao(projeto, acao, argumentos, simular)
         if terminal:
             return {"terminal": True, "comando": processos.abrir_terminal(comando, projeto["caminho"])}
-        execucao = execucoes.iniciar_comando(projeto, _titulo(acao, argumentos, simular), comando)
+        titulo = _titulo(acao, argumentos, simular)
+        if rotas.usa_motor(projeto):
+            execucao = execucoes.iniciar_rota(projeto, titulo, acao, rotas.limpar_argumentos(argumentos), simular)
+        else:
+            execucao = execucoes.iniciar_comando(projeto, titulo, comando)
         return {"terminal": False, "execucao": execucao}
 
     @roteador.rota("GET", r"/api/projetos/(\w+)/progresso")

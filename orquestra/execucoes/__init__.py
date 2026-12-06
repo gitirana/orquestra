@@ -1,15 +1,17 @@
 import threading
 
 from .. import erros, processos
+from ..motor import Projeto
 from . import historico
 from .cadeia import montar_cadeia, montar_comando
 from .executor import rodar_agente, rodar_comando
 from .modelo import RODANDO, TIPO_AGENTE, TIPO_FLUXO, Execucao, FalhaExecucao, SemExecutor
+from .rota import rodar_rota
 from .estatisticas import agregar
 
 __all__ = [
     "Execucao", "FalhaExecucao", "SemExecutor", "cancelar", "detalhe", "iniciar_agente", "iniciar_comando",
-    "listar", "montar_cadeia", "montar_comando", "uso",
+    "iniciar_rota", "listar", "montar_cadeia", "montar_comando", "uso",
 ]
 
 LIMITE_LISTAGEM = 100
@@ -41,6 +43,13 @@ def iniciar_comando(projeto, titulo, comando):
     execucao.agente = "fluxo.py"
     execucao.escrever("$ " + " ".join(comando[1:]))
     return _disparar(execucao, rodar_comando, comando)
+
+
+def iniciar_rota(projeto, titulo, acao, argumentos, simular):
+    execucao = Execucao(projeto, titulo, {}, TIPO_FLUXO)
+    execucao.agente = "motor"
+    rotas = Projeto(projeto["caminho"], projeto.get("rotas"))
+    return _disparar(execucao, rodar_rota, rotas, acao, argumentos, simular)
 
 
 def cancelar(identificador):

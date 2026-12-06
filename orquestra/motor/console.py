@@ -11,3 +11,12 @@ class Console:
             return input(f"\n? {texto} [s/N] ").strip().lower() == "s"
         except EOFError:
             return False
+
+    def comecar(self, executor):
+        pass
+
+    def tentativa(self, executor, status, **detalhes):
+        pass
+
+    def uso(self, dados):
+        pass

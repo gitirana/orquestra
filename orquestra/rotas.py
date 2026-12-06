@@ -31,6 +31,10 @@ def ler(projeto):
     return json.loads(arquivo.read_text(encoding="utf-8"))
 
 
+def usa_motor(projeto):
+    return bool((ler(projeto) or {}).get("executores"))
+
+
 def executores(projeto):
     definidos = (ler(projeto) or {}).get("executores")
     if definidos:
@@ -183,11 +187,15 @@ def definir_regras(projeto, acao, depende, criterios, aprovacao):
     return fases(projeto)
 
 
+def limpar_argumentos(argumentos):
+    return [str(a).strip() for a in argumentos if str(a).strip()]
+
+
 def comando_acao(projeto, acao, argumentos, simular):
     rotas = ler(projeto)
     if rotas is None or acao not in rotas["acoes"]:
         raise ValueError("Ação desconhecida")
-    argumentos = [str(a).strip() for a in argumentos if str(a).strip()]
+    argumentos = limpar_argumentos(argumentos)
     esperados = rotas["acoes"][acao].get("argumentos", [])
     if len(argumentos) < len(esperados):
         raise ValueError("Preencha: " + ", ".join(esperados))

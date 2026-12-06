@@ -10,6 +10,7 @@ LIMITE_RESUMO_FERRAMENTA = 140
 class Leitura:
     texto: str | None = None
     uso: dict = field(default_factory=dict)
+    resultado: str | None = None
 
 
 def interpretar(linha, formato):
@@ -23,7 +24,7 @@ def interpretar(linha, formato):
     if tipo == "assistant":
         return Leitura(_texto_do_assistente(evento))
     if tipo == "result":
-        return Leitura(_texto_do_resultado(evento), _uso_do_resultado(evento))
+        return Leitura(_texto_do_resultado(evento), _uso_do_resultado(evento), evento.get("result"))
     return Leitura()
 
 

@@ -13,7 +13,7 @@ from unittest import mock
 import apoio
 
 from orquestra import processos
-from orquestra.motor import Cancelada, Motor, Parada, Projeto
+from orquestra.motor import Cancelada, Console, Motor, Parada, Projeto
 from orquestra.motor.cli import principal
 from orquestra.motor.registro import eventos
 
@@ -34,13 +34,12 @@ EXECUTORES = {
 }
 
 
-class ConsoleDeTeste:
+class ConsoleDeTeste(Console):
     def __init__(self, respostas=()):
+        super().__init__()
         self.linhas = []
         self.perguntas = []
         self.respostas = list(respostas)
-        self.processo = None
-        self.cancelada = False
 
     def escrever(self, texto):
         self.linhas.extend(str(texto).splitlines())
