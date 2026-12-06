@@ -26,15 +26,26 @@ function emEdicao() {
 
 async function buscar(id) {
   const fontes = FONTES.filter((f) => f.ativa());
+  const antes = fontes.map((f) => JSON.stringify(estado[f.chave]));
   const respostas = await Promise.allSettled(fontes.map((f) => api(f.caminho(id))));
-  return fontes.map((f, i) => ({ chave: f.chave, resposta: respostas[i] })).filter((r) => r.resposta.status === "fulfilled");
+  return fontes
+    .map((f, i) => ({ chave: f.chave, antes: antes[i], resposta: respostas[i] }))
+    .filter((r) => r.resposta.status === "fulfilled");
 }
 
-function aplicar(id, resultados) {
+function valorMantendoAberta(chave, valor) {
+  if (chave !== "execucoes") return valor;
+  const local = estado.execucoes.find((e) => e.id === estado.aberta && e.status === "rodando");
+  return local ? valor.map((e) => (e.id === local.id ? local : e)) : valor;
+}
+
+function aplicar(resultados) {
   let mudou = false;
-  for (const { chave, resposta } of resultados) {
-    if (JSON.stringify(estado[chave]) === JSON.stringify(resposta.value)) continue;
-    estado[chave] = resposta.value;
+  for (const { chave, antes, resposta } of resultados) {
+    if (JSON.stringify(estado[chave]) !== antes) continue;
+    const valor = valorMantendoAberta(chave, resposta.value);
+    if (antes === JSON.stringify(valor)) continue;
+    estado[chave] = valor;
     mudou = true;
   }
   return mudou;
@@ -69,7 +80,7 @@ export async function atualizarEmSegundoPlano() {
   try {
     const resultados = await buscar(id);
     if (id !== estado.atual) return;
-    if (aplicar(id, resultados)) renderPendente = true;
+    if (aplicar(resultados)) renderPendente = true;
     marcarAtualizacao();
     if (renderPendente && !emEdicao()) {
       renderPendente = false;
