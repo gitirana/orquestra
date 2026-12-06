@@ -48,7 +48,7 @@ def iniciar_terminal(comando, cwd):
     if os.name == "nt":
         processo = subprocess.Popen(f'cmd /c "{linha} || pause"', cwd=cwd, creationflags=NOVO_CONSOLE, env=ambiente())
         return linha, processo
-    for emulador in ("x-terminal-emulator", "gnome-terminal", "konsole"):
+    for emulador, opcao in (("gnome-terminal", ["--wait", "--"]), ("konsole", ["--nofork", "-e"]), ("xterm", ["-e"])):
         if existe(emulador):
-            return linha, subprocess.Popen([emulador, "-e", *comando], cwd=cwd)
+            return linha, subprocess.Popen([emulador, *opcao, *comando], cwd=cwd)
     raise ValueError(f"Nenhum terminal encontrado. Rode manualmente: {linha}")

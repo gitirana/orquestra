@@ -1,3 +1,4 @@
+import { aviso } from "../nucleo/aviso.js";
 import { $, esc } from "../nucleo/dom.js";
 import { FILTRO_ISSUES_PADRAO, estado, faseDoFluxo, rodando } from "../nucleo/estado.js";
 import { normalizar, tempoRelativo } from "../nucleo/formato.js";
@@ -148,12 +149,14 @@ export function renderIssues() {
 }
 
 function execucaoAtiva(issue) {
-  return rodando().find((e) => e.alvo && e.alvo.numero === issue.numero && !e.titulo.endsWith("(simulação)"));
+  return rodando().find((e) => e.alvo && e.alvo.numero === issue.numero && !e.simulada);
 }
 
 function entregaPendente(issue) {
   if (issue.pr) return null;
-  const ultima = estado.execucoes.find((e) => e.alvo && e.alvo.numero === issue.numero && e.status !== "rodando" && !e.titulo.endsWith("(simulação)"));
+  const ultima = estado.execucoes
+    .filter((e) => e.alvo && e.alvo.numero === issue.numero && e.status !== "rodando" && !e.simulada)
+    .sort((a, b) => b.inicio - a.inicio)[0];
   const proximas = ultima?.status === "ok" ? ETAPA_SEGUINTE[ultima.acao] : null;
   return proximas?.map(faseDoFluxo).find(Boolean) || null;
 }
@@ -240,6 +243,7 @@ export const ACOES_ISSUES = {
   "rodar-etapa": (d) => {
     const issue = estado.github.issues.find((i) => i.numero === Number(d.numero));
     const fase = faseDoFluxo(d.fase);
+    if (!issue || !fase) return aviso("Atualize a lista e tente de novo");
     return rodarAcao(fase.nome, argumentosDaEtapa(fase, issue), false, false, String(issue.numero));
   },
   "limpar-filtros": () => {

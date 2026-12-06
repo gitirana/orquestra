@@ -99,8 +99,8 @@ def rodar_comando(execucao, comando):
 def aguardar_terminal(execucao):
     try:
         codigo = execucao.processo.wait()
-        status = OK if codigo == 0 else ERRO
-        if codigo != 0:
+        status = OK if codigo == 0 or execucao.cancelada else ERRO
+        if codigo != 0 and not execucao.cancelada:
             execucao.escrever(f"✖ terminal terminou com código {codigo}")
     except Exception as erro:
         execucao.escrever(f"✖ {erro}")

@@ -26,7 +26,7 @@ function tipoSugerido(rotulos) {
 
 function dialogoIniciarTarefa(numeroAlvo) {
   const issue = estado.github.issues.find((i) => i.numero === Number(numeroAlvo));
-  if (rodando().some((e) => e.alvo && e.alvo.numero === issue.numero && !e.titulo.endsWith("(simulação)"))) return aviso(`A issue #${issue.numero} já tem um fluxo em execução`);
+  if (rodando().some((e) => e.alvo && e.alvo.numero === issue.numero && !e.simulada)) return aviso(`A issue #${issue.numero} já tem um fluxo em execução`);
   const fase = faseDoFluxo("tarefa");
   const sugerido = tipoSugerido(issue.rotulos);
   abrirDialogo(

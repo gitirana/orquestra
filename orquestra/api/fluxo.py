@@ -34,18 +34,18 @@ def registrar(roteador):
         if not simular and not corpo.get("forcar"):
             alvo = corpo.get("alvo") or (argumentos[0] if argumentos else "")
             progresso.verificar_dependencias(identificador, rotas.fases(projeto)["fases"], acao, alvo)
-        alvo = corpo.get("alvo") or (argumentos[0] if argumentos else "")
-        if not simular and execucoes.em_andamento(identificador, acao, alvo):
-            raise ValueError(f"{acao} já está em execução para {alvo or 'este projeto'}")
+        limpos = rotas.limpar_argumentos(argumentos)
+        if not simular and execucoes.em_andamento(identificador, acao, limpos[0] if limpos else ""):
+            raise ValueError(f"{acao} já está em execução para {limpos[0]}")
         comando, terminal = rotas.comando_acao(projeto, acao, argumentos, simular)
         titulo = _titulo(acao, argumentos, simular)
         if terminal:
-            execucao = execucoes.iniciar_terminal(projeto, titulo, acao, rotas.limpar_argumentos(argumentos), comando)
-            return {"terminal": True, "comando": " ".join(comando[1:]), "execucao": execucao}
+            execucao = execucoes.iniciar_terminal(projeto, titulo, acao, limpos, comando)
+            return {"terminal": True, "comando": execucao.pop("linha", ""), "execucao": execucao}
         if rotas.usa_motor(projeto):
-            execucao = execucoes.iniciar_rota(projeto, titulo, acao, rotas.limpar_argumentos(argumentos), simular)
+            execucao = execucoes.iniciar_rota(projeto, titulo, acao, limpos, simular)
         else:
-            execucao = execucoes.iniciar_comando(projeto, titulo, comando, acao)
+            execucao = execucoes.iniciar_comando(projeto, titulo, comando, acao, simular)
         return {"terminal": False, "execucao": execucao}
 
     @roteador.rota("GET", r"/api/projetos/(\w+)/progresso")

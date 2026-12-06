@@ -39,8 +39,8 @@ def iniciar_agente(projeto, titulo, alvo, cadeia, prompt, modo):
     return _disparar(execucao, rodar_agente, cadeia, prompt, modo)
 
 
-def iniciar_comando(projeto, titulo, comando, acao=""):
-    execucao = Execucao(projeto, titulo, {}, TIPO_FLUXO, acao=acao)
+def iniciar_comando(projeto, titulo, comando, acao="", simulada=False):
+    execucao = Execucao(projeto, titulo, {}, TIPO_FLUXO, acao=acao, simulada=simulada)
     execucao.agente = "fluxo.py"
     execucao.escrever("$ " + " ".join(comando[1:]))
     return _disparar(execucao, rodar_comando, comando)
@@ -52,7 +52,7 @@ def _alvo_do_fluxo(argumentos):
 
 
 def iniciar_rota(projeto, titulo, acao, argumentos, simular):
-    execucao = Execucao(projeto, titulo, _alvo_do_fluxo(argumentos), TIPO_FLUXO, acao=acao)
+    execucao = Execucao(projeto, titulo, _alvo_do_fluxo(argumentos), TIPO_FLUXO, acao=acao, simulada=simular)
     execucao.agente = "motor"
     rotas = Projeto(projeto["caminho"], projeto.get("rotas"))
     return _disparar(execucao, rodar_rota, rotas, acao, argumentos, simular)
@@ -65,14 +65,16 @@ def iniciar_terminal(projeto, titulo, acao, argumentos, comando):
     execucao.processo = processo
     execucao.escrever("$ " + linha)
     execucao.escrever("Sessão aberta numa janela de terminal. Esta execução termina quando a janela fechar.")
-    return _disparar(execucao, aguardar_terminal)
+    return {**_disparar(execucao, aguardar_terminal), "linha": linha}
 
 
 def em_andamento(projeto_id, acao, alvo):
     numero = _alvo_do_fluxo([alvo]).get("numero") if alvo else None
+    if numero is None:
+        return False
     with _trava:
-        return any(e.status == RODANDO and e.projeto == projeto_id and e.acao == acao
-                   and (numero is None or e.alvo.get("numero") == numero) for e in _ativas.values())
+        return any(e.status == RODANDO and not e.simulada and e.projeto == projeto_id and e.acao == acao
+                   and e.alvo.get("numero") == numero for e in _ativas.values())
 
 
 def cancelar(identificador):
