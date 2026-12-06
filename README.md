@@ -36,7 +36,20 @@ Os dados do app (projetos, agentes, histórico e logs das execuções) ficam em 
 
 Em "Agentes e modelos" fica o JSON com o comando de cada CLI nos modos edição e leitura, os modelos disponíveis e a cadeia de fallback. `{modelo}` no comando é trocado por `args_modelo` (por exemplo `--model sonnet`) e some quando o modelo é `padrão`.
 
-Os executores do fluxo de cada projeto vêm do `EXECUTORES` do `fluxo.py` dele; um executor novo (por exemplo `opus` não interativo) precisa ser adicionado lá para aparecer na aba Fluxo.
+Os executores do fluxo de cada projeto ficam na chave `executores` do `rotas.json` dele; um executor novo (por exemplo `opus` não interativo) precisa ser adicionado lá para aparecer na aba Fluxo. Projetos que ainda usam o `fluxo.py` antigo têm os executores lidos do `EXECUTORES` dele.
+
+## Motor de rotas
+
+O pacote `orquestra/motor/` roda as rotas de qualquer projeto, com simulação, fallback por cota e registro em `.ai/logs/fluxo.jsonl` do projeto:
+
+```powershell
+python -m orquestra.motor rotas --projeto C:\caminho\do\projeto
+python -m orquestra.motor commit --simular --projeto C:\caminho\do\projeto
+python -m orquestra.motor migrar --projeto C:\caminho\do\projeto
+```
+
+- `migrar` copia o `EXECUTORES` do `fluxo.py` antigo para o `rotas.json`. Depois disso, o `scripts/ia/fluxo.py` do projeto pode virar uma cópia de `orquestra/motor/atalho.py`, que acha o Orquestra (variável `ORQUESTRA`, a própria pasta ou o caminho que o app grava em `~/.orquestra/instalacao.json` ao abrir) e chama o motor.
+- O que é específico de um projeto fica em `scripts/ia/ganchos.py`, opcional: `preparar(valores, raiz)` ajusta os argumentos antes de cada ação, e cada etapa `gate` chama a função de mesmo nome do seu `verifica`, com `(valores, raiz)`.
 
 ## Testes
 

@@ -59,6 +59,15 @@ class TesteRotas(unittest.TestCase):
         self.assertEqual(nomes["haiku"]["modelo"], "haiku")
         self.assertTrue(nomes["opus-interativo"]["interativo"])
 
+    def test_executores_do_rotas_json_tem_prioridade(self):
+        projeto = criar_projeto()
+        arquivo = rotas.arquivo_rotas(projeto)
+        dados = json.loads(arquivo.read_text(encoding="utf-8"))
+        dados["executores"] = {"sonnet": {"comando": ["claude", "-p", "--model", "sonnet"], "stdin": True}}
+        arquivo.write_text(json.dumps(dados), encoding="utf-8")
+        self.assertEqual(rotas.executores(projeto),
+                         [{"nome": "sonnet", "cli": "claude", "modelo": "sonnet", "interativo": False}])
+
     def test_fases_indicam_terminal_e_ultima_execucao(self):
         dados = rotas.fases(criar_projeto())
         fases = {f["nome"]: f for f in dados["fases"]}

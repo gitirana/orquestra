@@ -3,8 +3,12 @@ import sys
 import threading
 import webbrowser
 from http.server import ThreadingHTTPServer
+from pathlib import Path
 
+from orquestra import armazenamento
 from orquestra.servidor import Manipulador
+
+INSTALACAO = "instalacao.json"
 
 
 def principal():
@@ -14,6 +18,7 @@ def principal():
     parser.add_argument("--porta", type=int, default=8765)
     parser.add_argument("--sem-navegador", action="store_true")
     opcoes = parser.parse_args()
+    armazenamento.gravar_json(INSTALACAO, {"caminho": str(Path(__file__).resolve().parent)})
     servidor = ThreadingHTTPServer(("127.0.0.1", opcoes.porta), Manipulador)
     servidor.daemon_threads = True
     url = f"http://127.0.0.1:{opcoes.porta}/"
