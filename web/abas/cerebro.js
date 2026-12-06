@@ -1,10 +1,21 @@
 import { api } from "../nucleo/api.js";
+import { aviso } from "../nucleo/aviso.js";
 import { $, esc } from "../nucleo/dom.js";
 import { estado } from "../nucleo/estado.js";
 import { normalizar, tempoRelativo } from "../nucleo/formato.js";
 import { carregarAba } from "../nucleo/navegacao.js";
 import { abrirDialogo, rodapeDialogo } from "../componentes/dialogo.js";
 import { htmlReferencia } from "../componentes/referencia.js";
+
+const CEREBRO_VAZIO = { tipos: {}, registros: [] };
+const cerebroAtual = () => estado.cerebro || CEREBRO_VAZIO;
+const registroPorId = (id) => cerebroAtual().registros.find((r) => r.id === id);
+
+function cerebroCarregado() {
+  if (estado.cerebro) return true;
+  aviso("O segundo cérebro não carregou; clique em atualizar e tente de novo", true);
+  return false;
+}
 
 function carregar(id) {
   return api(`/api/projetos/${id}/cerebro`).then((c) => (estado.cerebro = c));
@@ -13,7 +24,7 @@ function carregar(id) {
 function registrosCerebro() {
   const f = estado.filtroCerebro;
   const termos = normalizar(f.busca).split(/\s+/).filter(Boolean);
-  return (estado.cerebro?.registros || []).filter((r) => {
+  return cerebroAtual().registros.filter((r) => {
     if (f.tipo && r.tipo !== f.tipo) return false;
     if (f.situacao && r.situacao !== f.situacao) return false;
     const alvo = normalizar([r.titulo, r.texto, ...r.fontes].join(" "));
@@ -22,7 +33,7 @@ function registrosCerebro() {
 }
 
 function cartaoRegistro(r) {
-  const tipos = estado.cerebro.tipos;
+  const tipos = cerebroAtual().tipos;
   return `
     <div class="cartao registro ${r.situacao === "resolvido" ? "resolvido" : ""}">
       <div class="cartao-topo">
@@ -41,8 +52,8 @@ function cartaoRegistro(r) {
 
 function listaCerebro() {
   const lista = registrosCerebro();
-  if (!lista.length) return `<div class="vazio">${estado.cerebro.registros.length ? "Nenhum registro com esses filtros" : "Registre requisitos, decisões, riscos, dúvidas e aprendizados, sempre com a fonte (#issue, PR #n, link, arquivo ou exec:id)."}</div>`;
-  return Object.entries(estado.cerebro.tipos)
+  if (!lista.length) return `<div class="vazio">${cerebroAtual().registros.length ? "Nenhum registro com esses filtros" : "Registre requisitos, decisões, riscos, dúvidas e aprendizados, sempre com a fonte (#issue, PR #n, link, arquivo ou exec:id)."}</div>`;
+  return Object.entries(cerebroAtual().tipos)
     .map(([tipo, rotulo]) => {
       const grupo = lista.filter((r) => r.tipo === tipo).sort((a, b) => b.atualizado - a.atualizado);
       return grupo.length ? `<h2>${esc(rotulo)} <span class="contador">${grupo.length}</span></h2>${grupo.map(cartaoRegistro).join("")}` : "";
@@ -51,7 +62,7 @@ function listaCerebro() {
 }
 
 function renderCerebro() {
-  const c = estado.cerebro || { tipos: {}, registros: [] };
+  const c = cerebroAtual();
   const f = estado.filtroCerebro;
   const abertos = (tipo) => c.registros.filter((r) => r.tipo === tipo && r.situacao === "aberto").length;
   const ativo = document.activeElement?.dataset?.filtroCerebro;
@@ -73,6 +84,7 @@ function renderCerebro() {
 }
 
 function dialogoRegistro(registro) {
+  if (!cerebroCarregado()) return;
   const tipos = estado.cerebro.tipos;
   const r = registro || { tipo: estado.filtroCerebro.tipo || "decisao", titulo: "", texto: "", fontes: [], situacao: "aberto" };
   abrirDialogo(
@@ -93,8 +105,7 @@ function dialogoRegistro(registro) {
   );
 }
 
-async function alterarRegistro(id, mudanca) {
-  const registro = estado.cerebro.registros.find((r) => r.id === id);
+async function alterarRegistro(registro, mudanca) {
   await api(`/api/projetos/${estado.atual}/cerebro`, { metodo: "POST", corpo: { ...registro, ...mudanca } });
   await carregarAba();
 }
@@ -110,10 +121,13 @@ export const ABA_CEREBRO = { id: "cerebro", rotulo: "Cérebro", carregar, render
 
 export const ACOES_CEREBRO = {
   "novo-registro": () => dialogoRegistro(null),
-  "editar-registro": (d) => dialogoRegistro(estado.cerebro.registros.find((r) => r.id === d.id)),
+  "editar-registro": (d) => {
+    const registro = registroPorId(d.id);
+    if (registro) dialogoRegistro(registro);
+  },
   "alternar-registro": (d) => {
-    const registro = estado.cerebro.registros.find((r) => r.id === d.id);
-    return alterarRegistro(d.id, { situacao: registro.situacao === "aberto" ? "resolvido" : "aberto" });
+    const registro = registroPorId(d.id);
+    if (registro) return alterarRegistro(registro, { situacao: registro.situacao === "aberto" ? "resolvido" : "aberto" });
   },
   "remover-registro": async (d) => {
     await api(`/api/projetos/${estado.atual}/cerebro/${d.id}`, { metodo: "DELETE" });

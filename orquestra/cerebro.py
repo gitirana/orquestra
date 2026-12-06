@@ -1,9 +1,8 @@
-import re
 import threading
 import time
 import uuid
 
-from . import armazenamento, referencias
+from . import armazenamento, erros, referencias
 
 TIPOS = {
     "requisito": "Requisitos",
@@ -33,7 +32,7 @@ def listar(projeto):
 
 def _fontes(valor):
     if isinstance(valor, str):
-        valor = re.split(r"[\n,;]+", valor)
+        valor = valor.splitlines()
     return list(dict.fromkeys(f.strip() for f in valor or [] if f and f.strip()))
 
 
@@ -51,6 +50,8 @@ def salvar(projeto_id, dados):
     with _trava:
         lista = registros(projeto_id)
         atual = next((r for r in lista if r["id"] == dados.get("id")), None)
+        if dados.get("id") and not atual:
+            raise erros.NaoEncontrado("Registro não encontrado; ele pode ter sido removido")
         novo = {
             "id": atual["id"] if atual else uuid.uuid4().hex[:8],
             "tipo": tipo,

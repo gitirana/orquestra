@@ -40,6 +40,10 @@ def _resposta_de_erro(erro):
     return 500, f"{type(erro).__name__}: {erro}"
 
 
+def _json(conteudo):
+    return json.dumps(conteudo, ensure_ascii=False).encode("utf-8")
+
+
 def _tipo_estatico(arquivo):
     tipo = TIPOS_ESTATICOS.get(arquivo.suffix) or mimetypes.guess_type(arquivo.name)[0] or "application/octet-stream"
     return f"{tipo}; charset=utf-8"
@@ -64,7 +68,7 @@ class Manipulador(BaseHTTPRequestHandler):
         self._tratar("DELETE")
 
     def _enviar(self, status, conteudo, tipo=TIPO_JSON):
-        dados = conteudo if isinstance(conteudo, bytes) else json.dumps(conteudo, ensure_ascii=False).encode("utf-8")
+        dados = conteudo if isinstance(conteudo, bytes) else _json(conteudo)
         self.send_response(status)
         self.send_header("Content-Type", tipo)
         self.send_header("Content-Length", str(len(dados)))
@@ -102,10 +106,10 @@ class Manipulador(BaseHTTPRequestHandler):
             return self._enviar_erro(403, "Token inválido; recarregue a página")
         try:
             tratar, grupos = ROTEADOR.encontrar(metodo, url.path)
-            resultado = tratar(Requisicao(self._ler_corpo(), parse_qs(url.query)), *grupos)
+            dados = _json(tratar(Requisicao(self._ler_corpo(), parse_qs(url.query)), *grupos))
         except Exception as erro:
             return self._enviar_erro(*_resposta_de_erro(erro))
-        return self._enviar(200, resultado)
+        return self._enviar(200, dados)
 
     def _estatico(self, caminho):
         if caminho in PAGINAS_INICIAIS:

@@ -8,7 +8,7 @@ from unittest import mock
 
 import apoio
 
-from orquestra import gh, github, projetos, servidor
+from orquestra import agentes, gh, github, projetos, servidor
 
 
 class TesteServidor(unittest.TestCase):
@@ -98,6 +98,17 @@ class TesteServidor(unittest.TestCase):
     def test_erro_inesperado_vira_500(self):
         with mock.patch.object(projetos, "listar", side_effect=RuntimeError("quebrou")):
             self.assertEqual(self.pedir_json("GET", "/api/estado"), (500, {"erro": "RuntimeError: quebrou"}))
+
+    def test_resposta_nao_serializavel_vira_500(self):
+        with mock.patch.object(agentes, "listar", return_value={"x": object()}):
+            status, corpo = self.pedir_json("GET", "/api/estado")
+        self.assertEqual(status, 500)
+        self.assertTrue(corpo["erro"].startswith("TypeError"))
+
+    def test_editar_registro_removido_do_cerebro(self):
+        projeto = projetos.salvar({"nome": "cerebro-http", "caminho": tempfile.mkdtemp()})
+        corpo = {"id": "sumiu", "tipo": "decisao", "titulo": "x"}
+        self.assertEqual(self.pedir_json("POST", f"/api/projetos/{projeto['id']}/cerebro", corpo=corpo)[0], 404)
 
 
 if __name__ == "__main__":
