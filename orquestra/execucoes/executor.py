@@ -3,6 +3,7 @@ from collections import deque
 
 from .. import agentes, processos, resumos
 from ..motor.cota import sem_cota
+from ..motor.entrega import PELO_STDIN, entregar
 from ..motor.interpretador import interpretar
 from . import historico
 from .cadeia import montar_comando
@@ -22,8 +23,14 @@ def _enviar_prompt(processo, prompt):
 def _executar(execucao, agente, comando, prompt):
     if not processos.existe(comando[0]):
         raise SemExecutor(f"{comando[0]} não está instalado")
-    execucao.processo = processos.iniciar(comando, execucao.cwd, com_entrada=True)
-    _enviar_prompt(execucao.processo, prompt)
+    with entregar(comando, prompt, execucao.cwd, agente.get("prompt", PELO_STDIN)) as (comando, entrada):
+        _acompanhar(execucao, agente, comando, entrada)
+
+
+def _acompanhar(execucao, agente, comando, entrada):
+    execucao.processo = processos.iniciar(comando, execucao.cwd, com_entrada=entrada is not None)
+    if entrada is not None:
+        _enviar_prompt(execucao.processo, entrada)
     recentes = deque(maxlen=LINHAS_PARA_DIAGNOSTICO)
     formato = agente.get("formato", "texto")
     for linha in execucao.processo.stdout:

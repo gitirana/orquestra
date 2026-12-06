@@ -187,6 +187,28 @@ class TesteProcessos(unittest.TestCase):
         self.assertEqual([e["executor"] for e in eventos(projeto)], ["cota"])
 
 
+class TestePromptPorArgumento(unittest.TestCase):
+    LER_ARGUMENTO = ("import pathlib, sys; pedido = sys.argv[-1]; "
+                     "arquivo = pedido.split(' ')[3] if pedido.startswith('Leia o arquivo') else None; "
+                     "texto = pathlib.Path(arquivo).read_text(encoding='utf-8') if arquivo else pedido; "
+                     "print('arquivo' if arquivo else 'argumento', len(texto), texto[:5])")
+
+    def rodar(self, prompt):
+        projeto = criar_projeto({"x": acao_ia(["arg"], prompt={"texto": prompt})}, executores={
+            "arg": {"comando": ["python", "-c", self.LER_ARGUMENTO], "stdin": False}})
+        console = ConsoleDeTeste()
+        Motor(projeto, console).rodar("x")
+        return projeto, console.linhas
+
+    def test_prompt_curto_vai_como_argumento(self):
+        _, linhas = self.rodar("curto\ncom linhas")
+        self.assertIn("argumento 16 curto", linhas)
+
+    def test_prompt_longo_vai_por_arquivo_temporario(self):
+        projeto, linhas = self.rodar("longo" + "x" * 30000)
+        self.assertIn("arquivo 30005 longo", linhas)
+        self.assertEqual(list((projeto.raiz / ".ai" / "prompts").iterdir()), [])
+
 class TesteOutrasEtapas(unittest.TestCase):
     def test_argumentos_faltando(self):
         projeto = criar_projeto({"x": acao_ia(["eco"], argumentos=["pedido"])})

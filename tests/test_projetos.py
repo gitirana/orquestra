@@ -59,6 +59,22 @@ class TesteAgentes(unittest.TestCase):
         self.assertEqual(agentes.listar(), agentes.AGENTES_PADRAO)
 
 
+    def test_modo_de_prompt_invalido(self):
+        with self.assertRaisesRegex(ValueError, "prompt"):
+            agentes.salvar({"x": apoio.agente_falso("") | {"prompt": "arquivo"}})
+
+    def test_agy_salvo_com_o_comando_antigo_ganha_o_novo(self):
+        antigo = {"rotulo": "Meu agy", "comando_edicao": ["agy", "-p", "--input-format", "text", "--add-dir", "."],
+                  "comando_leitura": ["agy", "-p", "--input-format", "text"], "modelos": ["padrão"],
+                  "fallback": ["claude:sonnet"]}
+        agentes.salvar({"agy": antigo})
+        agy = agentes.listar()["agy"]
+        padrao = agentes.AGENTES_PADRAO["agy"]
+        self.assertEqual((agy["comando_edicao"], agy["comando_leitura"], agy["prompt"]),
+                         (padrao["comando_edicao"], padrao["comando_leitura"], "argumento"))
+        self.assertEqual((agy["rotulo"], agy["fallback"]), ("Meu agy", ["claude:sonnet"]))
+        agentes.restaurar()
+
 class TesteArmazenamento(unittest.TestCase):
     def test_pasta_segue_a_variavel_de_ambiente(self):
         outra = tempfile.mkdtemp()
