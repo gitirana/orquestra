@@ -11,8 +11,10 @@ INSTALACAO = Path(os.environ.get("ORQUESTRA_DADOS") or Path.home() / ".orquestra
 def candidatos():
     yield os.environ.get("ORQUESTRA")
     yield RAIZ
-    if INSTALACAO.is_file():
+    try:
         yield json.loads(INSTALACAO.read_text(encoding="utf-8")).get("caminho")
+    except (OSError, ValueError, AttributeError):
+        return
 
 
 def orquestra():

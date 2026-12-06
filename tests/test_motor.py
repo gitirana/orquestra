@@ -319,7 +319,9 @@ class TesteAtalho(unittest.TestCase):
         fluxo = projeto.arquivo_rotas.with_name("fluxo.py")
         fluxo.write_text((RAIZ_ORQUESTRA / "orquestra" / "motor" / "atalho.py").read_text(encoding="utf-8"),
                          encoding="utf-8")
-        ambiente = {**os.environ, "ORQUESTRA": "", "ORQUESTRA_DADOS": tempfile.mkdtemp()}
+        dados = Path(tempfile.mkdtemp())
+        (dados / "instalacao.json").write_text("{", encoding="utf-8")
+        ambiente = {**os.environ, "ORQUESTRA": "", "ORQUESTRA_DADOS": str(dados)}
         resultado = subprocess.run([sys.executable, str(fluxo), "x"], env=ambiente, capture_output=True, text=True,
                                    encoding="utf-8")
         self.assertEqual(resultado.returncode, 1)
