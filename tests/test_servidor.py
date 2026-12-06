@@ -3,7 +3,6 @@ import json
 import tempfile
 import threading
 import unittest
-from http.server import ThreadingHTTPServer
 from unittest import mock
 
 import apoio
@@ -14,8 +13,7 @@ from orquestra import agentes, gh, github, projetos, servidor
 class TesteServidor(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.http = ThreadingHTTPServer(("127.0.0.1", 0), servidor.Manipulador)
-        cls.http.daemon_threads = True
+        cls.http = servidor.Servidor(("127.0.0.1", 0), servidor.Manipulador)
         threading.Thread(target=cls.http.serve_forever, daemon=True).start()
 
     @classmethod
@@ -44,6 +42,10 @@ class TesteServidor(unittest.TestCase):
         self.assertEqual(resposta.status, 200)
         self.assertIn(servidor.TOKEN.encode(), conteudo)
         self.assertNotIn(servidor.MARCADOR_TOKEN.encode(), conteudo)
+
+    def test_porta_ocupada_nao_aceita_segundo_servidor(self):
+        with self.assertRaises(OSError):
+            servidor.Servidor(("127.0.0.1", self.http.server_address[1]), servidor.Manipulador)
 
     def test_modulos_js_saem_com_o_tipo_certo(self):
         resposta, _ = self.pedir("GET", "/web/app.js")
