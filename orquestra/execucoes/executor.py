@@ -97,7 +97,7 @@ def rodar_comando(execucao, comando):
 
 
 def _registrar_resumo(execucao, registro):
-    if execucao.tipo != TIPO_AGENTE:
+    if execucao.tipo != TIPO_AGENTE and not resumos.extrair_do_agente(execucao.linhas):
         return
     try:
         resumos.registrar(registro, execucao.linhas)

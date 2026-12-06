@@ -3,7 +3,7 @@ import re
 import threading
 import time
 
-from . import armazenamento, erros
+from . import armazenamento, cerebro, erros
 
 CAMPOS = {
     "feito": "O que foi feito",
@@ -98,10 +98,21 @@ def _gravar(projeto_id, resumo):
     armazenamento.gravar_json(_arquivo(projeto_id), lista[-LIMITE_POR_PROJETO:])
 
 
+def _para_o_cerebro(resumo):
+    if resumo["origem"] != "agente" or resumo["status"] != STATUS_CONCLUIDO:
+        return []
+    fontes = [f"exec:{resumo['execucao']}"]
+    if resumo["alvo"].get("numero"):
+        fontes.insert(0, f"#{resumo['alvo']['numero']}")
+    return [("aprendizado", item, fontes) for item in resumo["aprendizados"]] + [
+        ("duvida", item, fontes) for item in resumo["pendencias"]]
+
+
 def registrar(execucao, linhas):
     resumo = montar(execucao, linhas)
     with _trava:
         _gravar(execucao["projeto"], resumo)
+    cerebro.adicionar_automaticos(execucao["projeto"], _para_o_cerebro(resumo))
     return resumo
 
 

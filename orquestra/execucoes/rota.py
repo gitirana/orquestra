@@ -1,3 +1,4 @@
+from .. import cerebro, resumos
 from ..motor import Cancelada, Console, Motor, Parada
 from .executor import finalizar
 from .modelo import ERRO, OK
@@ -33,6 +34,11 @@ class ConsoleDaExecucao(Console):
 
     def tentativa(self, executor, status, **detalhes):
         self.execucao.tentar(executor, status, **detalhes)
+
+    def complemento(self):
+        execucao = self.execucao
+        partes = [cerebro.contexto(execucao.projeto, execucao.alvo.get("numero")), resumos.INSTRUCAO]
+        return "\n\n".join(p for p in partes if p)
 
     def uso(self, dados):
         atual = self.execucao.uso
