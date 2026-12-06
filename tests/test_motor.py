@@ -8,9 +8,11 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import apoio
 
+from orquestra import processos
 from orquestra.motor import Cancelada, Motor, Parada, Projeto
 from orquestra.motor.cli import principal
 from orquestra.motor.registro import eventos
@@ -141,6 +143,49 @@ class TesteEtapaDeIA(unittest.TestCase):
         console.cancelada = True
         with self.assertRaises(Cancelada):
             Motor(projeto, console).rodar("x")
+
+
+class TesteProcessos(unittest.TestCase):
+    def test_filhos_rodam_sem_janela_e_em_utf8(self):
+        codigo = "import os, sys; sys.stdin.read(); print(os.environ.get('PYTHONIOENCODING'), 'ação')"
+        projeto = criar_projeto({"x": {"argumentos": [], "etapas": [
+            {"tipo": "ia", "prompt": {"texto": "oi"}, "executores": ["eco"]},
+            {"tipo": "script", "comando": ["python", "-c", "import os; print(os.environ.get('PYTHONUNBUFFERED'), 'ç')"]}]}},
+            executores={"eco": executor_python(codigo)})
+        console = ConsoleDeTeste()
+        with mock.patch("subprocess.Popen", wraps=subprocess.Popen) as popen:
+            Motor(projeto, console).rodar("x")
+        self.assertIn("utf-8 ação", console.linhas)
+        self.assertIn("1 ç", console.linhas)
+        self.assertEqual(popen.call_count, 2)
+        for chamada in popen.call_args_list:
+            self.assertEqual(chamada.kwargs["creationflags"], processos.SEM_JANELA)
+            self.assertEqual(chamada.kwargs["env"]["PYTHONIOENCODING"], "utf-8")
+
+    def test_processo_e_encerrado_quando_a_leitura_falha(self):
+        projeto = criar_projeto({"x": acao_ia(["lento"])}, executores={
+            "lento": executor_python("import time; print('começou', flush=True); time.sleep(30)")})
+        console = ConsoleDeTeste()
+        console.escrever = mock.Mock(side_effect=KeyboardInterrupt)
+        with self.assertRaises(KeyboardInterrupt):
+            Motor(projeto, console).rodar("x")
+        self.assertIsNone(console.processo)
+        self.assertEqual(eventos(projeto), [])
+
+    def test_cancelamento_antes_do_fallback_nao_roda_o_proximo(self):
+        projeto = criar_projeto({"x": acao_ia(["cota", "eco"])})
+        console = ConsoleDeTeste()
+        original = console.escrever
+
+        def escrever(texto):
+            original(texto)
+            if "Passando para o próximo" in str(texto):
+                console.cancelada = True
+
+        console.escrever = escrever
+        with self.assertRaises(Cancelada):
+            Motor(projeto, console).rodar("x")
+        self.assertEqual([e["executor"] for e in eventos(projeto)], ["cota"])
 
 
 class TesteOutrasEtapas(unittest.TestCase):
