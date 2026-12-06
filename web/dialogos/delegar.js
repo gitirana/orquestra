@@ -49,12 +49,12 @@ function previaDoPrompt(form, alvo, contextos) {
     .join("\n\n");
 }
 
-function carregarContexto(form, origem, alvo, contar) {
+function carregarContexto(form, origem, alvo, contar, tocados) {
   const rotulo = $(`#tamanho-${origem}`);
   return api(`/api/projetos/${estado.atual}/${origem}/contexto?numero=${alvo.numero}`)
     .then((contexto) => {
       rotulo.textContent = contexto.texto ? `(${contar(contexto.texto)})` : "(vazio)";
-      form.elements[origem].checked = Boolean(contexto.texto);
+      if (!tocados.has(origem)) form.elements[origem].checked = Boolean(contexto.texto);
       return contexto;
     })
     .catch(() => {
@@ -113,11 +113,14 @@ function dialogoDelegar(tipo, numeroAlvo) {
         $("#previa").textContent = texto || "(escreva o prompt em Instruções extras)";
         $("#tamanho").textContent = `· ${texto.length} caracteres ≈ ${Math.ceil(texto.length / CARACTERES_POR_TOKEN)} tokens`;
       };
-      Promise.all([carregarContexto(form, "cerebro", alvo, contarRegistros), carregarContexto(form, "resumos", alvo, contarResumos)]).then(([cerebro, resumos]) => {
+      const tocados = new Set();
+      Promise.all([carregarContexto(form, "cerebro", alvo, contarRegistros, tocados), carregarContexto(form, "resumos", alvo, contarResumos, tocados)]).then(([cerebro, resumos]) => {
+        if (!form.isConnected) return;
         Object.assign(contextos, { cerebro: cerebro.texto, resumos: resumos.texto, instrucao: resumos.instrucao || "" });
         atualizar();
       });
       escolherPadroes(form, tipo);
+      form.addEventListener("change", (evento) => tocados.add(evento.target.name));
       form.addEventListener("input", atualizar);
       atualizar();
     },

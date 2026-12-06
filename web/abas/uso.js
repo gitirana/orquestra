@@ -1,6 +1,6 @@
 import { api } from "../nucleo/api.js";
 import { $, esc } from "../nucleo/dom.js";
-import { estado } from "../nucleo/estado.js";
+import { estado, trocarProjeto } from "../nucleo/estado.js";
 import { numero } from "../nucleo/formato.js";
 import { renderLateral } from "../nucleo/navegacao.js";
 
@@ -37,7 +37,7 @@ function renderUso() {
 }
 
 async function renderUsoGeral() {
-  estado.atual = null;
+  trocarProjeto(null);
   renderLateral();
   const uso = await api("/api/uso");
   $("#principal").innerHTML = `<header class="cabecalho"><div><h1>Uso geral</h1><div class="sub">Todas as delegações feitas pelo app, em todos os projetos</div></div></header><br>${tabelaUso(uso)}`;
