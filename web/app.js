@@ -1,5 +1,5 @@
 import { tentar } from "./nucleo/aviso.js";
-import { ACOES_NAVEGACAO, carregarEstado, configurarAbas } from "./nucleo/navegacao.js";
+import { ACOES_NAVEGACAO, aoClicarFora, aoTeclarMenu, carregarEstado, configurarAbas } from "./nucleo/navegacao.js";
 import { ACOES_DIALOGO } from "./componentes/dialogo.js";
 import { ACOES_RESUMO } from "./componentes/resumo.js";
 import { ABA_DOCUMENTACAO, ACOES_DOCUMENTACAO, aoFiltrarDocumentacao } from "./abas/documentacao.js";
@@ -46,6 +46,8 @@ function aoClicar(evento) {
 configurarAbas([ABA_VISAO, ABA_DOCUMENTACAO, ABA_CEREBRO, ABA_FLUXO, ABA_EXECUCOES, ABA_USO]);
 
 document.addEventListener("click", aoClicar);
+document.addEventListener("click", aoClicarFora);
+document.addEventListener("keydown", aoTeclarMenu);
 document.addEventListener("input", aoFiltrarIssues);
 document.addEventListener("input", aoFiltrarCerebro);
 document.addEventListener("input", aoFiltrarDocumentacao);

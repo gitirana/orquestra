@@ -1,6 +1,6 @@
 import { api } from "./api.js";
 import { aviso } from "./aviso.js";
-import { $, esc } from "./dom.js";
+import { $, $$, esc } from "./dom.js";
 import { estado, projetoAtual, rodando, trocarProjeto } from "./estado.js";
 import { linkExterno } from "../componentes/links.js";
 import { htmlNotas } from "../componentes/notas.js";
@@ -130,8 +130,31 @@ export const ACOES_NAVEGACAO = {
   atualizar: () => carregarAba(true),
   "alternar-menu": (d, botao) => {
     const painel = $(`#menu-${d.menu}`);
-    painel.hidden = !painel.hidden;
-    botao.classList.toggle("aberto", !painel.hidden);
-    botao.setAttribute("aria-expanded", String(!painel.hidden));
+    const abrir = painel.hidden;
+    fecharMenus();
+    if (abrir) definirMenu(painel, botao, true);
   },
 };
+
+function definirMenu(painel, botao, aberto) {
+  painel.hidden = !aberto;
+  botao.classList.toggle("aberto", aberto);
+  botao.setAttribute("aria-expanded", String(aberto));
+}
+
+export function fecharMenus() {
+  $$(".painel-menu:not([hidden])").forEach((painel) => {
+    const menu = painel.id.replace("menu-", "");
+    const botao = $(`[data-acao="alternar-menu"][data-menu="${menu}"]`);
+    definirMenu(painel, botao, false);
+  });
+}
+
+export function aoClicarFora(evento) {
+  if (evento.target.closest(".painel-menu, [data-acao='alternar-menu']")) return;
+  fecharMenus();
+}
+
+export function aoTeclarMenu(evento) {
+  if (evento.key === "Escape") fecharMenus();
+}
