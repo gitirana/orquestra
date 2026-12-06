@@ -5,6 +5,8 @@ import { estado, projetoAtual, rodando, trocarProjeto } from "./estado.js";
 import { linkExterno } from "../componentes/links.js";
 import { htmlNotas } from "../componentes/notas.js";
 
+const LINKS_EM_DESTAQUE = 4;
+
 let abas = [];
 
 export function configurarAbas(lista) {
@@ -44,17 +46,31 @@ export function selecionar(id) {
   return carregarAba();
 }
 
+function htmlChips(destaques, outros, ferramentas) {
+  if (!destaques.length && !ferramentas.length) return "";
+  const gatilho = (menu, rotulo, total) => `<button type="button" class="chip menu" data-acao="alternar-menu" data-menu="${menu}" aria-expanded="false">${rotulo} (${total}) ▾</button>`;
+  const painel = (menu, itens) => `<div class="painel-menu" id="menu-${menu}" hidden>${itens}</div>`;
+  return `
+    <div class="chips">
+      ${destaques.map((l) => linkExterno(l.url, l.rotulo, "chip")).join("")}
+      ${outros.length ? gatilho("links", "Mais links", outros.length) : ""}
+      ${ferramentas.length ? gatilho("ferramentas", "Ferramentas", ferramentas.length) : ""}
+    </div>
+    ${outros.length ? painel("links", outros.map((l) => linkExterno(l.url, l.rotulo)).join("")) : ""}
+    ${ferramentas.length ? painel("ferramentas", ferramentas.map((f) => `<span>${esc(f)}</span>`).join("")) : ""}`;
+}
+
 export function renderProjeto() {
   const p = projetoAtual();
-  const links = p.links.map((l) => linkExterno(l.url, l.rotulo, "chip")).join("");
-  const ferramentas = p.ferramentas.map((f) => `<span class="chip ferramenta">${esc(f)}</span>`).join("");
+  const destaques = p.links.slice(0, LINKS_EM_DESTAQUE);
+  const outros = p.links.slice(LINKS_EM_DESTAQUE);
   const repositorio = p.repositorio ? ` · ${linkExterno(`https://github.com/${p.repositorio}`, p.repositorio)}` : "";
   $("#principal").innerHTML = `
     <header class="cabecalho">
       <div><h1>${esc(p.nome)}</h1><div class="sub">${esc(p.caminho)}${repositorio}</div></div>
       <div class="botoes"><button class="secundario" data-acao="editar-projeto">Editar</button></div>
     </header>
-    ${links || ferramentas ? `<div class="chips">${links}${ferramentas}</div>` : ""}
+    ${htmlChips(destaques, outros, p.ferramentas)}
     ${htmlNotas(p.secoes)}
     <nav class="abas">${abas.map((aba) => `<button class="aba ${estado.aba === aba.id ? "ativa" : ""}" data-acao="aba" data-aba="${aba.id}">${aba.rotulo}</button>`).join("")}</nav>
     <section id="conteudo"><div class="dica">Carregando…</div></section>`;
@@ -99,4 +115,10 @@ export const ACOES_NAVEGACAO = {
   selecionar: (d) => selecionar(d.id),
   aba: (d) => abrirAba(d.aba),
   atualizar: () => carregarAba(true),
+  "alternar-menu": (d, botao) => {
+    const painel = $(`#menu-${d.menu}`);
+    painel.hidden = !painel.hidden;
+    botao.classList.toggle("aberto", !painel.hidden);
+    botao.setAttribute("aria-expanded", String(!painel.hidden));
+  },
 };

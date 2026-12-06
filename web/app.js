@@ -2,6 +2,7 @@ import { tentar } from "./nucleo/aviso.js";
 import { ACOES_NAVEGACAO, carregarEstado, configurarAbas } from "./nucleo/navegacao.js";
 import { ACOES_DIALOGO } from "./componentes/dialogo.js";
 import { ACOES_RESUMO } from "./componentes/resumo.js";
+import { ABA_DOCUMENTACAO, ACOES_DOCUMENTACAO, aoFiltrarDocumentacao } from "./abas/documentacao.js";
 import { ABA_CEREBRO, ACOES_CEREBRO, aoFiltrarCerebro } from "./abas/cerebro.js";
 import { ACOES_ETAPAS, aoMarcarCriterio } from "./abas/etapas.js";
 import { ABA_EXECUCOES, ACOES_EXECUCOES, acompanharRodando } from "./abas/execucoes.js";
@@ -21,6 +22,7 @@ const ACOES = {
   ...ACOES_DIALOGO,
   ...ACOES_ISSUES,
   ...ACOES_CEREBRO,
+  ...ACOES_DOCUMENTACAO,
   ...ACOES_ETAPAS,
   ...ACOES_FLUXO,
   ...ACOES_EXECUCOES,
@@ -41,11 +43,12 @@ function aoClicar(evento) {
   tentar(acao)(alvo.dataset, alvo);
 }
 
-configurarAbas([ABA_VISAO, ABA_CEREBRO, ABA_FLUXO, ABA_EXECUCOES, ABA_USO]);
+configurarAbas([ABA_VISAO, ABA_DOCUMENTACAO, ABA_CEREBRO, ABA_FLUXO, ABA_EXECUCOES, ABA_USO]);
 
 document.addEventListener("click", aoClicar);
 document.addEventListener("input", aoFiltrarIssues);
 document.addEventListener("input", aoFiltrarCerebro);
+document.addEventListener("input", aoFiltrarDocumentacao);
 document.addEventListener("change", aoMarcarCriterio);
 document.addEventListener("change", aoTrocarExecutor);
 
