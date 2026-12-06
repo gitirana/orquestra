@@ -98,6 +98,15 @@ def _texto_etapa(etapa):
     return etapa.get("texto") or " ".join(etapa.get("comando", [])) or etapa.get("verifica", "")
 
 
+def _seguinte(rotas, nome, acao):
+    if "seguinte" not in acao:
+        return None
+    declaradas = acao["seguinte"]
+    if not isinstance(declaradas, list):
+        return []
+    return [n for n in declaradas if isinstance(n, str) and n != nome and n in rotas["acoes"]]
+
+
 def fases(projeto):
     rotas = ler(projeto)
     if rotas is None:
@@ -116,6 +125,7 @@ def fases(projeto):
                        for i, e in enumerate(acao.get("etapas", []))],
             "encadeia": [p[0] for p in acao.get("encadeia", [])],
             "terminal": bool(_abre_terminal(rotas, nome, interativos)),
+            "seguinte": _seguinte(rotas, nome, acao),
             "depende": acao.get("depende", []),
             "criterios": acao.get("criterios", []),
             "aprovacao": bool(acao.get("aprovacao")),

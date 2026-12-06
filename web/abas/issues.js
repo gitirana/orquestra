@@ -17,7 +17,7 @@ const PROXIMAS = [
   ["planejar", "Planejar épico"],
   ["iniciar", "Iniciar"],
 ];
-const ETAPA_SEGUINTE = { tarefa: ["entregar", "pr"] };
+const ETAPA_SEGUINTE_PADRAO = { tarefa: ["entregar", "pr"] };
 const SITUACOES = [["", "Todas"], ["bloqueadas", "Bloqueadas"], ["livres", "Livres"], ["com-pr", "Com PR"], ["sem-pr", "Sem PR"]];
 
 function faseDaIssue(issue) {
@@ -152,13 +152,18 @@ function execucaoAtiva(issue) {
   return rodando().find((e) => e.alvo && e.alvo.numero === issue.numero && !e.simulada);
 }
 
+function etapasSeguintes(acao) {
+  const declaradas = faseDoFluxo(acao)?.seguinte;
+  return declaradas ?? ETAPA_SEGUINTE_PADRAO[acao] ?? null;
+}
+
 function entregaPendente(issue) {
-  if (issue.pr) return null;
   const ultima = estado.execucoes
     .filter((e) => e.alvo && e.alvo.numero === issue.numero && e.status !== "rodando" && !e.simulada)
     .sort((a, b) => b.inicio - a.inicio)[0];
-  const proximas = ultima?.status === "ok" ? ETAPA_SEGUINTE[ultima.acao] : null;
-  return proximas?.map(faseDoFluxo).find(Boolean) || null;
+  const proximas = ultima?.status === "ok" ? etapasSeguintes(ultima.acao) : null;
+  if (!proximas || (issue.pr && !faseDoFluxo(ultima.acao)?.seguinte)) return null;
+  return proximas.map(faseDoFluxo).find(Boolean) || null;
 }
 
 function argumentosDaEtapa(fase, issue) {
