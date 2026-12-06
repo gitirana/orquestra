@@ -330,7 +330,7 @@ class TesteCLI(unittest.TestCase):
         projeto = criar_projeto({"x": acao_ia(["eco"])})
         resultado = subprocess.run([sys.executable, "-m", "orquestra.motor", "x", "--simular", "--projeto",
                                     str(projeto.raiz)], cwd=RAIZ_ORQUESTRA, capture_output=True, text=True,
-                                   encoding="utf-8")
+                                   encoding="utf-8", errors="replace")
         self.assertEqual(resultado.returncode, 0, resultado.stderr)
         self.assertIn("▶ x: eco", resultado.stdout)
 
@@ -348,7 +348,8 @@ class TesteAtalho(unittest.TestCase):
                          encoding="utf-8")
         ambiente = {**os.environ, "ORQUESTRA": str(RAIZ_ORQUESTRA)}
         resultado = subprocess.run([sys.executable, str(fluxo), "x"], cwd=tempfile.gettempdir(), env=ambiente,
-                                   capture_output=True, text=True, encoding="utf-8")
+                                   capture_output=True, text=True, encoding="utf-8",
+                                   errors="replace")
         self.assertEqual(resultado.returncode, 0, resultado.stderr)
         self.assertIn("recebi:faça {pedido}", resultado.stdout)
         self.assertEqual(eventos(projeto)[0]["executor"], "eco")
@@ -360,9 +361,9 @@ class TesteAtalho(unittest.TestCase):
                          encoding="utf-8")
         dados = Path(tempfile.mkdtemp())
         (dados / "instalacao.json").write_text("{", encoding="utf-8")
-        ambiente = {**os.environ, "ORQUESTRA": "", "ORQUESTRA_DADOS": str(dados)}
+        ambiente = {**os.environ, "ORQUESTRA": "", "ORQUESTRA_DADOS": str(dados), "PYTHONIOENCODING": "cp1252"}
         resultado = subprocess.run([sys.executable, str(fluxo), "x"], env=ambiente, capture_output=True, text=True,
-                                   encoding="utf-8")
+                                   encoding="utf-8", errors="replace")
         self.assertEqual(resultado.returncode, 1)
         self.assertIn("Não achei o Orquestra", resultado.stderr)
 
