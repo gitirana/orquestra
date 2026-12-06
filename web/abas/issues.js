@@ -145,8 +145,22 @@ export function renderIssues() {
   restaurarFoco(foco);
 }
 
+function botaoDividido(issue) {
+  const menu = `issue-${issue.numero}`;
+  return `
+    <span class="dividido">
+      <button class="mini primario" data-acao="iniciar-tarefa" data-numero="${issue.numero}">Iniciar fluxo</button>
+      <button type="button" class="mini primario seta" data-acao="alternar-menu" data-menu="${menu}" aria-controls="menu-${menu}" aria-expanded="false" aria-label="Mais ações da issue #${issue.numero}">▾</button>
+    </span>
+    <div class="painel-menu menu-acao" id="menu-${menu}" hidden>
+      <button type="button" class="item-menu" data-acao="iniciar-tarefa" data-numero="${issue.numero}">Iniciar fluxo <small>padrão</small></button>
+      <button type="button" class="item-menu" data-acao="delegar" data-tipo="issue" data-numero="${issue.numero}">Delegar a um agente… <small>escolher modelo</small></button>
+      ${linkExterno(issue.url, "Abrir no GitHub ↗", "item-menu")}
+    </div>`;
+}
+
 function cartaoIssue(issue) {
-  const temTarefa = Boolean(faseDoFluxo("tarefa"));
+  const iniciavel = Boolean(faseDoFluxo("tarefa")) && !issue.pr;
   return `
     <div class="cartao">
       <div class="cartao-titulo">${esc(issue.titulo)}</div>
@@ -162,8 +176,7 @@ function cartaoIssue(issue) {
         <div class="quem">${responsavel(faseDaIssue(issue), issue.numero)}</div>
         <div class="botoes">
           ${linkExterno(issue.url, "Abrir", "botao mini")}
-          ${temTarefa && !issue.pr ? `<button class="mini primario" data-acao="iniciar-tarefa" data-numero="${issue.numero}">Iniciar fluxo</button>` : ""}
-          <button class="mini ${temTarefa && !issue.pr ? "" : "primario"}" data-acao="delegar" data-tipo="issue" data-numero="${issue.numero}">Delegar</button>
+          ${iniciavel ? botaoDividido(issue) : `<button class="mini primario" data-acao="delegar" data-tipo="issue" data-numero="${issue.numero}">Delegar</button>`}
         </div>
       </div>
     </div>`;
