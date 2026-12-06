@@ -1,11 +1,9 @@
-import subprocess
 import time
 
 from . import executores
 from . import prompt as prompts
 from .console import Console
 from .erros import Cancelada, Parada, SemCota
-from .executores import resolver
 from .prompt import formatar
 from .registro import registrar
 
@@ -26,6 +24,10 @@ class Motor:
     def escrever(self, texto):
         self.console.escrever(texto)
 
+    def _checar_cancelamento(self):
+        if self.console.cancelada:
+            raise Cancelada("Execução cancelada")
+
     def rodar(self, nome, argumentos=(), visitados=frozenset()):
         acao = self.projeto.acoes.get(nome)
         if not acao:
@@ -41,6 +43,7 @@ class Motor:
                     self.rodar(passo, [formatar(p, valores) for p in parametros], visitados | {nome})
             return
         for etapa in acao.get("etapas", []):
+            self._checar_cancelamento()
             self._etapa(nome, etapa, valores)
 
     def _valores(self, nome, acao, argumentos):
@@ -86,6 +89,7 @@ class Motor:
                 self.escrever(executores.descrever(executor, self.projeto.executores[executor], texto))
             return
         for executor in cadeia:
+            self._checar_cancelamento()
             inicio = time.time()
             self.escrever(f"\n▶ {nome}: {executor}")
             try:
@@ -95,6 +99,8 @@ class Motor:
                 self.escrever(f"\n⚠ {motivo}. Passando para o próximo executor.")
                 registrar(self.projeto, {"acao": nome, "executor": executor, "status": PULADO, "motivo": str(motivo)})
                 continue
+            except Cancelada:
+                raise
             except Parada:
                 registrar(self.projeto, {"acao": nome, "executor": executor, "status": FALHOU,
                                          "segundos": round(time.time() - inicio)})
@@ -119,14 +125,8 @@ class Motor:
         if self.simular:
             return
         inicio = time.time()
-        processo = subprocess.Popen(resolver(comando), cwd=self.projeto.raiz, stdout=subprocess.PIPE,
-                                    stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
-        self.console.processo = processo
-        for linha in processo.stdout:
-            self.escrever(linha.rstrip("\n"))
-        codigo = processo.wait()
-        processo.stdout.close()
-        self.console.processo = None
+        processo = executores.abrir(comando, self.projeto.raiz, com_entrada=False)
+        codigo = executores.acompanhar(processo, self.console, lambda linha: self.escrever(linha.rstrip("\n")))
         if self.console.cancelada:
             raise Cancelada("Execução cancelada")
         registrar(self.projeto, {"acao": nome, "executor": "script", "status": OK if codigo == 0 else FALHOU,
