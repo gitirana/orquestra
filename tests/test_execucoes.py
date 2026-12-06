@@ -1,13 +1,15 @@
 import json
 import sys
 import tempfile
+from pathlib import Path
 import unittest
 from unittest import mock
 
 from apoio import agente_falso, esperar, esperar_linha
 
 from orquestra import agentes, execucoes, projetos
-from orquestra.execucoes import estatisticas, executor, interpretador, modelo
+from orquestra.execucoes import estatisticas, executor, modelo
+from orquestra.motor import interpretador
 
 LE_PROMPT = "import sys; sys.stdin.read(); "
 
@@ -86,6 +88,71 @@ class TesteComandoDoFluxo(unittest.TestCase):
     def test_comando_com_falha(self):
         final = concluir(execucoes.iniciar_comando(self.projeto, "t", [sys.executable, "-c", "raise SystemExit(3)"]))
         self.assertEqual(final["status"], "erro")
+
+
+class TesteRotaNoMotor(unittest.TestCase):
+    def criar(self, acoes, executores):
+        raiz = Path(tempfile.mkdtemp())
+        (raiz / "scripts" / "ia").mkdir(parents=True)
+        (raiz / "scripts" / "ia" / "rotas.json").write_text(json.dumps({"acoes": acoes, "executores": executores}),
+                                                             encoding="utf-8")
+        return projetos.salvar({"nome": "motor", "caminho": str(raiz), "rotas": "scripts/ia/rotas.json"})
+
+    def executor(self, codigo, **extras):
+        return {"comando": ["python", "-c", LE_PROMPT + codigo], "stdin": True, **extras}
+
+    def acao(self, *executores, saida=None):
+        etapa = {"tipo": "ia", "prompt": {"texto": "oi {n}"}, "executores": list(executores)}
+        if saida:
+            etapa["saida"] = saida
+        return {"argumentos": ["n"], "etapas": [etapa]}
+
+    def test_fallback_aparece_nas_tentativas_e_no_log_do_projeto(self):
+        projeto = self.criar({"x": self.acao("cota", "eco")}, {
+            "cota": self.executor("print('usage limit reached'); sys.exit(1)"),
+            "eco": self.executor("print('recebi ok')"),
+        })
+        final = concluir(execucoes.iniciar_rota(projeto, "x 1", "x", ["1"], False))
+        self.assertEqual(final["status"], "ok")
+        self.assertEqual(final["agente"], "eco")
+        self.assertEqual([t["status"] for t in final["tentativas"]], ["pulado", "ok"])
+        self.assertIn("recebi ok", final["linhas"])
+        log = Path(projeto["caminho"]) / ".ai" / "logs" / "fluxo.jsonl"
+        self.assertEqual(len(log.read_text(encoding="utf-8").splitlines()), 2)
+
+    def test_erro_do_executor_vira_erro_da_execucao(self):
+        projeto = self.criar({"x": self.acao("quebra")}, {"quebra": self.executor("sys.exit(2)")})
+        final = concluir(execucoes.iniciar_rota(projeto, "x", "x", ["1"], False))
+        self.assertEqual(final["status"], "erro")
+        self.assertIn("✖ quebra terminou com código 2; corrija e rode de novo", final["linhas"])
+
+    def test_simulacao_nao_roda_o_executor(self):
+        projeto = self.criar({"x": self.acao("eco")}, {"eco": self.executor("print('rodou')")})
+        final = concluir(execucoes.iniciar_rota(projeto, "x", "x", ["1"], True))
+        self.assertEqual(final["status"], "ok")
+        self.assertIn("▶ x: eco", final["linhas"])
+        self.assertNotIn("rodou", final["linhas"])
+
+    def test_cancelar_rota(self):
+        projeto = self.criar({"x": self.acao("lento")},
+                             {"lento": self.executor("import time; print('começou', flush=True); time.sleep(30)")})
+        resumo = execucoes.iniciar_rota(projeto, "x", "x", ["1"], False)
+        esperar_linha(execucoes.detalhe, resumo["id"], "começou")
+        execucoes.cancelar(resumo["id"])
+        self.assertEqual(concluir(resumo)["status"], "cancelada")
+
+    def test_stream_do_claude_conta_tokens_e_grava_o_resultado(self):
+        eventos = [{"type": "assistant", "message": {"content": [{"type": "text", "text": "pensando"}]}},
+                   {"type": "result", "subtype": "success", "result": "feat: mensagem", "total_cost_usd": 0.02,
+                    "usage": {"input_tokens": 7, "output_tokens": 3}}]
+        codigo = "".join(f"print({json.dumps(json.dumps(e))}); " for e in eventos)
+        projeto = self.criar({"x": self.acao("claude", saida=".ai/texto/x.txt")},
+                             {"claude": self.executor(codigo, formato="claude-stream")})
+        final = concluir(execucoes.iniciar_rota(projeto, "x", "x", ["1"], False))
+        self.assertEqual((final["uso"]["entrada"], final["uso"]["saida"]), (7, 3))
+        self.assertIn("pensando", final["linhas"])
+        saida = Path(projeto["caminho"]) / ".ai" / "texto" / "x.txt"
+        self.assertEqual(saida.read_text(encoding="utf-8"), "feat: mensagem")
 
 
 class TesteMontagem(unittest.TestCase):

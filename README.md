@@ -49,6 +49,7 @@ python -m orquestra.motor migrar --projeto C:\caminho\do\projeto
 ```
 
 - `migrar` copia o `EXECUTORES` do `fluxo.py` antigo para o `rotas.json`. Depois disso, o `scripts/ia/fluxo.py` do projeto pode virar uma cópia de `orquestra/motor/atalho.py`, que acha o Orquestra (variável `ORQUESTRA`, a própria pasta ou o caminho que o app grava em `~/.orquestra/instalacao.json` ao abrir) e chama o motor.
+- A aba Fluxo roda pelo motor, dentro do app, as ações de projetos com `executores` no `rotas.json`: log ao vivo, cancelamento e tentativas na aba Execuções. Um executor com `"formato": "claude-stream"` (comando do `claude` com `--output-format stream-json --verbose`) também soma tokens e custo, e a saída gravada é a resposta final. Projetos com o `fluxo.py` antigo continuam rodando o script como antes.
 - O que é específico de um projeto fica em `scripts/ia/ganchos.py`, opcional: `preparar(valores, raiz)` ajusta os argumentos antes de cada ação, e cada etapa `gate` chama a função de mesmo nome do seu `verifica`, com `(valores, raiz)`.
 
 ## Testes

@@ -4,7 +4,10 @@ import sys
 
 from .cota import sem_cota
 from .erros import Cancelada, Parada, SemCota
+from .interpretador import interpretar
 from .prompt import bash
+
+FORMATO_TEXTO = "texto"
 
 
 def resolver(comando):
@@ -37,21 +40,28 @@ def rodar(nome, definicao, prompt, raiz, console):
     console.processo = processo
     if pelo_stdin:
         _enviar(processo, prompt)
-    linhas = []
+    brutas, resultado, erro = [], None, False
     for linha in processo.stdout:
-        console.escrever(linha.rstrip("\n"))
-        linhas.append(linha)
+        brutas.append(linha)
+        leitura = interpretar(linha, definicao.get("formato", FORMATO_TEXTO))
+        if leitura.uso:
+            console.uso(leitura.uso)
+            erro = erro or leitura.uso.get("erro", False)
+        if leitura.resultado is not None:
+            resultado = leitura.resultado
+        if leitura.texto is not None:
+            console.escrever(leitura.texto)
     codigo = processo.wait()
     processo.stdout.close()
     console.processo = None
     if console.cancelada:
         raise Cancelada("Execução cancelada")
-    texto = "".join(linhas)
-    if codigo != 0 and sem_cota(texto):
+    texto = "".join(brutas)
+    if (codigo != 0 or erro) and sem_cota(texto):
         raise SemCota(f"{nome} sem cota")
-    if codigo != 0:
+    if codigo != 0 or erro:
         raise Parada(f"{nome} terminou com código {codigo}; corrija e rode de novo")
-    return texto
+    return texto if resultado is None else resultado
 
 
 def _enviar(processo, prompt):

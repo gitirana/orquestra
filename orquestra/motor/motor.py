@@ -88,22 +88,27 @@ class Motor:
         for executor in cadeia:
             inicio = time.time()
             self.escrever(f"\n▶ {nome}: {executor}")
+            self.console.comecar(executor)
             try:
-                resultado = executores.rodar(executor, self.projeto.executores[executor], texto,
-                                                 self.projeto.raiz, self.console)
+                resultado = executores.rodar(executor, self.projeto.executores[executor], texto, self.projeto.raiz,
+                                             self.console)
             except SemCota as motivo:
                 self.escrever(f"\n⚠ {motivo}. Passando para o próximo executor.")
-                registrar(self.projeto, {"acao": nome, "executor": executor, "status": PULADO, "motivo": str(motivo)})
+                self._tentativa(nome, executor, PULADO, motivo=str(motivo))
                 continue
-            except Parada:
-                registrar(self.projeto, {"acao": nome, "executor": executor, "status": FALHOU,
-                                         "segundos": round(time.time() - inicio)})
+            except Cancelada:
                 raise
-            registrar(self.projeto, {"acao": nome, "executor": executor, "status": OK,
-                                     "segundos": round(time.time() - inicio)})
+            except Parada:
+                self._tentativa(nome, executor, FALHOU, segundos=round(time.time() - inicio))
+                raise
+            self._tentativa(nome, executor, OK, segundos=round(time.time() - inicio))
             self._gravar_saida(saida, resultado)
             return
         raise Parada("Nenhum executor disponível para esta etapa. Faça no Opus.")
+
+    def _tentativa(self, acao, executor, status, **detalhes):
+        registrar(self.projeto, {"acao": acao, "executor": executor, "status": status, **detalhes})
+        self.console.tentativa(executor, status, **detalhes)
 
     def _gravar_saida(self, saida, texto):
         if not saida:

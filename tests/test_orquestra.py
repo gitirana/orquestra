@@ -7,7 +7,7 @@ from unittest import mock
 
 import apoio
 
-from orquestra import armazenamento, cerebro, gh, github, processos, progresso, projetos, referencias, rotas, servidor, tarefas, triagem
+from orquestra import armazenamento, cerebro, execucoes, gh, github, processos, progresso, projetos, referencias, rotas, servidor, tarefas, triagem
 from orquestra.api import Requisicao
 
 FLUXO = textwrap.dedent('''
@@ -245,6 +245,20 @@ class TesteEtapas(unittest.TestCase):
             with self.assertRaises(progresso.DependenciaPendente):
                 chamar("POST", f"/api/projetos/{pid}/fluxo/rodar", corpo("13"))
         self.assertEqual(terminal.call_count, 1)
+
+    def test_rodar_usa_o_motor_quando_o_rotas_json_tem_executores(self):
+        pid = self.projeto["id"]
+        corpo = {"acao": "spec", "argumentos": [" 7 ", ""], "simular": True}
+        with mock.patch.object(execucoes, "iniciar_rota", return_value={"id": "r"}) as rota, \
+                mock.patch.object(execucoes, "iniciar_comando", return_value={"id": "c"}) as comando:
+            self.assertEqual(chamar("POST", f"/api/projetos/{pid}/fluxo/rodar", corpo)["execucao"], {"id": "c"})
+            arquivo = rotas.arquivo_rotas(self.projeto)
+            dados = json.loads(arquivo.read_text(encoding="utf-8"))
+            dados["executores"] = {"agy": {"comando": ["agy"], "stdin": True}}
+            arquivo.write_text(json.dumps(dados), encoding="utf-8")
+            self.assertEqual(chamar("POST", f"/api/projetos/{pid}/fluxo/rodar", corpo)["execucao"], {"id": "r"})
+        self.assertEqual(comando.call_count, 1)
+        self.assertEqual(rota.call_args.args[2:], ("spec", ["7"], True))
 
     def test_remover_projeto_apaga_cerebro_e_progresso(self):
         pid = self.projeto["id"]

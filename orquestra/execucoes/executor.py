@@ -3,9 +3,9 @@ from collections import deque
 
 from .. import agentes, processos, resumos
 from ..motor.cota import sem_cota
+from ..motor.interpretador import interpretar
 from . import historico
 from .cadeia import montar_comando
-from .interpretador import interpretar
 from .modelo import ERRO, OK, PULADO, RODANDO, SEM_EXECUTOR, TIPO_AGENTE, FalhaExecucao, SemExecutor
 
 LINHAS_PARA_DIAGNOSTICO = 400
@@ -72,7 +72,7 @@ def rodar_agente(execucao, cadeia, prompt, modo):
     except Exception as erro:
         execucao.escrever(f"✖ {erro}")
         status = ERRO
-    _finalizar(execucao, status)
+    finalizar(execucao, status)
 
 
 def rodar_comando(execucao, comando):
@@ -86,7 +86,7 @@ def rodar_comando(execucao, comando):
     except Exception as erro:
         execucao.escrever(f"✖ {erro}")
         status = ERRO
-    _finalizar(execucao, status)
+    finalizar(execucao, status)
 
 
 def _registrar_resumo(execucao, registro):
@@ -98,7 +98,7 @@ def _registrar_resumo(execucao, registro):
         execucao.escrever(f"⚠ Resumo não gravado: {erro}")
 
 
-def _finalizar(execucao, status):
+def finalizar(execucao, status):
     registro = execucao.registro_final(status)
     _registrar_resumo(execucao, registro)
     historico.gravar(registro, execucao.linhas)
