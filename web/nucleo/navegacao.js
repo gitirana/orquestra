@@ -22,6 +22,10 @@ const PROJETO_VAZIO = `
     <button class="primario" data-acao="novo-projeto">+ Novo projeto</button>
   </div>`;
 
+const htmlFalha = (erro) => `
+  <div class="erros">Não foi possível mostrar esta aba: ${esc(erro.message)}<br>
+  Se o orquestra foi atualizado, encerre o servidor antigo, rode <code>python app.py</code> de novo e recarregue a página.</div>`;
+
 export async function carregarEstado() {
   Object.assign(estado, await api("/api/estado"));
   renderLateral();
@@ -82,6 +86,14 @@ function pedidosComuns(id, forcar) {
   return pedidos;
 }
 
+function renderAba(aba) {
+  try {
+    aba.render();
+  } catch (erro) {
+    $("#conteudo").innerHTML = htmlFalha(erro);
+  }
+}
+
 export async function carregarAba(forcar = false) {
   const id = estado.atual;
   const aba = abaAtual();
@@ -92,12 +104,13 @@ export async function carregarAba(forcar = false) {
     aviso(erro.message, true);
   }
   if (id !== estado.atual || aba !== abaAtual() || !$("#conteudo")) return;
-  aba.render();
+  renderAba(aba);
   renderLateral();
 }
 
 export function renderAbaAtual() {
-  if ($("#conteudo")) abaAtual()?.render();
+  const aba = abaAtual();
+  if (aba && $("#conteudo")) renderAba(aba);
 }
 
 export function abrirAba(id) {

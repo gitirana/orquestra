@@ -1,7 +1,8 @@
 import json
 import mimetypes
+import os
 import secrets
-from http.server import BaseHTTPRequestHandler
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -47,6 +48,11 @@ def _json(conteudo):
 def _tipo_estatico(arquivo):
     tipo = TIPOS_ESTATICOS.get(arquivo.suffix) or mimetypes.guess_type(arquivo.name)[0] or "application/octet-stream"
     return f"{tipo}; charset=utf-8"
+
+
+class Servidor(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = os.name != "nt"
 
 
 class Manipulador(BaseHTTPRequestHandler):
