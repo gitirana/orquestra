@@ -159,11 +159,11 @@ button.bloqueado { opacity: .6; }
 .lista-exec { display: flex; flex-direction: column; gap: 6px; }
 .item-exec { text-align: left; display: block; width: 100%; background: var(--painel); padding: 10px 12px; }
 .item-exec.aberta { border-color: var(--acento); }
-.status-ponto { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--suave); margin-right: 6px; }
-.status-ponto.rodando { background: var(--acento); animation: pulso 1.2s infinite; }
-.status-ponto.ok { background: var(--ok); }
-.status-ponto.erro, .status-ponto.sem.executor { background: var(--erro); }
-.status-ponto.cancelada { background: var(--alerta); }
+.item-exec-topo { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.item-exec-topo strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.selo.status-exec { flex-shrink: 0; }
+.selo.status-exec.info { animation: pulso 1.6s infinite; }
+.botoes .dica { align-self: center; }
 @keyframes pulso { 50% { opacity: .3; } }
 .log-painel { background: var(--painel); border: 1px solid var(--borda); border-radius: var(--raio); display: flex; flex-direction: column; min-height: 0; }
 .log-topo { padding: 12px 14px; border-bottom: 1px solid var(--borda); display: flex; justify-content: space-between; gap: 10px; }

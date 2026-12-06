@@ -1,4 +1,5 @@
 import { tentar } from "./nucleo/aviso.js";
+import { iniciarAtualizacaoAutomatica } from "./nucleo/atualizacao.js";
 import { ACOES_NAVEGACAO, aoClicarFora, aoTeclarMenu, carregarEstado, configurarAbas } from "./nucleo/navegacao.js";
 import { ACOES_DIALOGO } from "./componentes/dialogo.js";
 import { ACOES_RESUMO } from "./componentes/resumo.js";
@@ -55,5 +56,6 @@ document.addEventListener("change", aoMarcarCriterio);
 document.addEventListener("change", aoTrocarExecutor);
 
 setInterval(tentar(acompanharRodando), INTERVALO_ACOMPANHAMENTO);
+iniciarAtualizacaoAutomatica();
 
 tentar(carregarEstado)();
