@@ -1,58 +1,60 @@
 # orquestra
 
-Painel local para gerenciar projetos e orquestrar os agentes de IA de cada fase do workflow (Claude Code, Antigravity CLI, Codex CLI), com foco em gastar o mínimo de tokens.
+[Leia em português](README.pt-BR.md)
 
-- **Projetos:** pasta local, repositório, GitHub Project, links (Figma, deploy, docs...) e ferramentas usadas.
-- **Issues e Pull requests:** abas separadas. Issues com filtros, bloqueio e próxima ação, e botão principal para iniciar o fluxo; PRs com checks, revisão, status no GitHub Project, fase do workflow e quem é o responsável por ela (ou o agente rodando naquele item agora).
-- **Ações por item:** abrir no GitHub e resolver você mesmo, ou delegar a um agente escolhendo agente, modelo e fallback (revisar, corrigir apontamentos, concluir e fazer merge, analisar ou implementar issue, prompt livre). O prompt e o tamanho estimado em tokens aparecem antes do envio.
-- **Fluxo:** lê o `rotas.json` do projeto (o mesmo do `.\ia`) e deixa trocar, reordenar, adicionar e remover os executores de cada etapa. Também roda as ações: as não interativas em segundo plano, com log ao vivo; as interativas ou com confirmação, numa janela de terminal.
-- **Execuções e uso:** log de cada delegação, cancelamento, tokens e custo do Claude Code (via `stream-json`), pulos por cota e o resumo do `.ai/logs/fluxo.jsonl`.
+A local dashboard to manage projects and orchestrate the AI coding agents behind each phase of a development workflow (Claude Code, Antigravity CLI, Codex CLI), built to spend as few tokens as possible.
 
-## Requisitos
+- **Projects:** local folder, repository, GitHub Project, links (Figma, deploys, docs...) and the tools each project uses.
+- **Issues and pull requests:** separate tabs. Issues have filters, blocking and a next action, plus a main button to start the flow; PRs show checks, reviews, GitHub Project status, workflow phase and who owns it (or which agent is running on that item right now).
+- **Per-item actions:** open the item on GitHub and handle it yourself, or delegate it to an agent by picking the agent, model and fallback (review, fix review comments, finish and merge, analyze or implement an issue, free-form prompt). The prompt and its estimated token count are shown before sending.
+- **Flow:** reads the project's `rotas.json` and lets you swap, reorder, add and remove the executors of each step. It also runs the actions: non-interactive ones in the background with a live log; interactive ones, or ones that need confirmation, in a terminal window.
+- **Runs and usage:** a log of every delegation, cancellation, token count and Claude Code cost (via `stream-json`), quota skips and a summary of `.ai/logs/fluxo.jsonl`.
 
-- Python 3.10 ou mais novo (só biblioteca padrão, sem `pip install`).
-- `gh` autenticado (`gh auth status`); para o GitHub Project, o escopo `project` (`gh auth refresh -s project`).
-- As CLIs que você for usar: `claude`, `codex`, `agy`.
+## Token-saving approach
 
-## Como rodar
+- GitHub status comes from `gh`, with caching, without going through any model.
+- Delegation prompts are short, name the exact commands (`gh pr diff`, `gh pr checks`...) and cap the response size.
+- Read-only tasks run in read-only mode with restricted tools.
+- Fallback happens only when a quota runs out; a real error stops the chain. Opus is never used as a fallback.
+- The Usage tab shows tokens, cache and cost per agent and model, so you can compare where each one is worth using.
+
+## Requirements
+
+- Python 3.10 or newer (standard library only, no `pip install`).
+- An authenticated `gh` (`gh auth status`); for GitHub Projects, the `project` scope (`gh auth refresh -s project`).
+- The CLIs you plan to use: `claude`, `codex`, `agy`.
+
+## Running
 
 ```powershell
 .\iniciar.cmd
 ```
 
-ou `python app.py` (opções: `--porta 8765`, `--sem-navegador`). O app abre em `http://127.0.0.1:8765/` e só aceita conexões locais.
+or `python app.py` (options: `--porta 8765`, `--sem-navegador`). The app opens at `http://127.0.0.1:8765/` and only accepts local connections.
 
-Os dados do app (projetos, agentes, histórico e logs das execuções) ficam em `%USERPROFILE%\.orquestra` (ou na pasta da variável `ORQUESTRA_DADOS`). Nada é gravado nos projetos, exceto quando você edita as rotas na aba Fluxo ou copia um workflow para um projeto novo.
+App data (projects, agents, history and run logs) lives in `%USERPROFILE%\.orquestra` (or in the folder set by `ORQUESTRA_DADOS`). Nothing is written to your projects, except when you edit routes in the Flow tab or copy a workflow into a new project.
 
-## Economia de tokens
+## Agents and models
 
-- Status do GitHub vem do `gh`, com cache, sem passar por nenhum modelo.
-- Prompts de delegação curtos, com os comandos exatos (`gh pr diff`, `gh pr checks`...) e limite de tamanho na resposta.
-- Tarefas de leitura rodam em modo somente leitura e com ferramentas restritas.
-- Fallback só quando a cota acaba; erro real para a cadeia. O Opus nunca entra como reserva.
-- A aba Uso mostra tokens, cache e custo por agente e modelo para comparar onde vale a pena usar cada um.
+"Agentes e modelos" holds the JSON with each CLI's command in edit and read-only modes, the available models and the fallback chain. `{modelo}` in the command is replaced by `args_modelo` (for example `--model sonnet`) and dropped when the model is `padrão`. `"prompt": "argumento"` passes the prompt as the command's last argument instead of through stdin (needed for `agy` 1.5.24, which only reads the prompt from `-p`). Above 24,000 characters the prompt goes to a temporary file in `.ai/prompts/` and the agent is asked to read it, because Windows rejects very long command lines. On Windows, when the executable is a `.cmd` or `.bat` shim, the prompt always goes through the file, because `cmd.exe` would cut line breaks and interpret `& | < > ^ %` and quotes. In the engine's routes the equivalent is `"stdin": false` on the executor. A saved configuration with the old `agy` command is upgraded on startup.
 
-## Agentes e modelos
+Each project's flow executors live under the `executores` key of its `rotas.json`; a new executor (for example a non-interactive `opus`) must be added there to show up in the Flow tab. Projects still on the old `fluxo.py` have their executors read from its `EXECUTORES`.
 
-Em "Agentes e modelos" fica o JSON com o comando de cada CLI nos modos edição e leitura, os modelos disponíveis e a cadeia de fallback. `{modelo}` no comando é trocado por `args_modelo` (por exemplo `--model sonnet`) e some quando o modelo é `padrão`. `"prompt": "argumento"` passa o prompt como último argumento do comando, em vez de pelo stdin (é o caso do `agy` 1.5.24, que só lê o prompt do `-p`). Acima de 24 mil caracteres, o prompt vai para um arquivo temporário em `.ai/prompts/` e o agente recebe o pedido de lê-lo, porque o Windows não aceita linhas de comando muito longas. No Windows, quando o executável é um atalho `.cmd` ou `.bat`, o prompt sempre vai pelo arquivo, porque o `cmd.exe` cortaria quebras de linha e interpretaria `& | < > ^ %` e aspas. Nas rotas do motor, o equivalente é `"stdin": false` no executor. Uma configuração salva com o comando antigo do `agy` é atualizada ao abrir.
+## Route engine
 
-Os executores do fluxo de cada projeto ficam na chave `executores` do `rotas.json` dele; um executor novo (por exemplo `opus` não interativo) precisa ser adicionado lá para aparecer na aba Fluxo. Projetos que ainda usam o `fluxo.py` antigo têm os executores lidos do `EXECUTORES` dele.
-
-## Motor de rotas
-
-O pacote `orquestra/motor/` roda as rotas de qualquer projeto, com simulação, fallback por cota e registro em `.ai/logs/fluxo.jsonl` do projeto:
+The `orquestra/motor/` package runs any project's routes, with dry runs, quota fallback and logging to the project's `.ai/logs/fluxo.jsonl`:
 
 ```powershell
-python -m orquestra.motor rotas --projeto C:\caminho\do\projeto
-python -m orquestra.motor commit --simular --projeto C:\caminho\do\projeto
-python -m orquestra.motor migrar --projeto C:\caminho\do\projeto
+python -m orquestra.motor rotas --projeto C:\path\to\project
+python -m orquestra.motor commit --simular --projeto C:\path\to\project
+python -m orquestra.motor migrar --projeto C:\path\to\project
 ```
 
-- `migrar` copia o `EXECUTORES` do `fluxo.py` antigo para o `rotas.json`. Depois disso, o `scripts/ia/fluxo.py` do projeto pode virar uma cópia de `orquestra/motor/atalho.py`, que acha o Orquestra (variável `ORQUESTRA`, a própria pasta ou o caminho que o app grava em `~/.orquestra/instalacao.json` ao abrir) e chama o motor.
-- A aba Fluxo roda pelo motor, dentro do app, as ações de projetos com `executores` no `rotas.json`: log ao vivo, cancelamento e tentativas na aba Execuções. Um executor com `"formato": "claude-stream"` (comando do `claude` com `--output-format stream-json --verbose`) também soma tokens e custo, e a saída gravada é a resposta final. Projetos com o `fluxo.py` antigo continuam rodando o script como antes.
-- O que é específico de um projeto fica em `scripts/ia/ganchos.py`, opcional: `preparar(valores, raiz)` ajusta os argumentos antes de cada ação, e cada etapa `gate` chama a função de mesmo nome do seu `verifica`, com `(valores, raiz)`.
+- `migrar` copies `EXECUTORES` from the old `fluxo.py` into `rotas.json`. After that, the project's `scripts/ia/fluxo.py` can become a copy of `orquestra/motor/atalho.py`, which finds orquestra (the `ORQUESTRA` variable, its own folder, or the path the app writes to `~/.orquestra/instalacao.json` on startup) and calls the engine.
+- The Flow tab runs, through the engine inside the app, the actions of projects that have `executores` in `rotas.json`: live log, cancellation and retries in the Runs tab. An executor with `"formato": "claude-stream"` (a `claude` command with `--output-format stream-json --verbose`) also adds up tokens and cost, and the saved output is the final answer. Projects on the old `fluxo.py` keep running the script as before.
+- Project-specific logic goes in an optional `scripts/ia/ganchos.py`: `preparar(valores, raiz)` adjusts arguments before each action, and each `gate` step calls the function named in its `verifica`, with `(valores, raiz)`.
 
-## Testes
+## Tests
 
 ```powershell
 python -m unittest discover tests
