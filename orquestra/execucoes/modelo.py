@@ -22,13 +22,15 @@ class FalhaExecucao(Exception):
 
 
 class Execucao:
-    def __init__(self, projeto, titulo, alvo, tipo, prompt=""):
+    def __init__(self, projeto, titulo, alvo, tipo, prompt="", acao="", simulada=False):
         self.id = uuid.uuid4().hex[:10]
         self.projeto = projeto["id"]
         self.cwd = projeto["caminho"]
         self.titulo = titulo
         self.alvo = alvo or {}
         self.tipo = tipo
+        self.acao = acao
+        self.simulada = simulada
         self.status = RODANDO
         self.agente = ""
         self.linhas = []
@@ -71,7 +73,7 @@ class Execucao:
 
     def resumo(self):
         return {
-            "id": self.id, "projeto": self.projeto, "titulo": self.titulo, "alvo": self.alvo, "tipo": self.tipo,
+            "id": self.id, "projeto": self.projeto, "titulo": self.titulo, "alvo": self.alvo, "tipo": self.tipo, "acao": self.acao, "simulada": self.simulada,
             "status": self.status, "agente": self.agente, "uso": self.uso, "tentativas": self.tentativas,
             "inicio": self.inicio, "fim": self.fim,
         }

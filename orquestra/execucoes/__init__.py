@@ -5,14 +5,14 @@ from .. import erros, processos
 from ..motor import Projeto
 from . import historico
 from .cadeia import montar_cadeia, montar_comando
-from .executor import rodar_agente, rodar_comando
+from .executor import aguardar_terminal, rodar_agente, rodar_comando
 from .modelo import RODANDO, TIPO_AGENTE, TIPO_FLUXO, Execucao, FalhaExecucao, SemExecutor
 from .rota import rodar_rota
 from .estatisticas import agregar
 
 __all__ = [
     "Execucao", "FalhaExecucao", "SemExecutor", "cancelar", "detalhe", "iniciar_agente", "iniciar_comando",
-    "iniciar_rota", "listar", "montar_cadeia", "montar_comando", "uso",
+    "em_andamento", "iniciar_rota", "iniciar_terminal", "listar", "montar_cadeia", "montar_comando", "uso",
 ]
 
 LIMITE_LISTAGEM = 100
@@ -39,8 +39,8 @@ def iniciar_agente(projeto, titulo, alvo, cadeia, prompt, modo):
     return _disparar(execucao, rodar_agente, cadeia, prompt, modo)
 
 
-def iniciar_comando(projeto, titulo, comando):
-    execucao = Execucao(projeto, titulo, {}, TIPO_FLUXO)
+def iniciar_comando(projeto, titulo, comando, acao="", simulada=False):
+    execucao = Execucao(projeto, titulo, {}, TIPO_FLUXO, acao=acao, simulada=simulada)
     execucao.agente = "fluxo.py"
     execucao.escrever("$ " + " ".join(comando[1:]))
     return _disparar(execucao, rodar_comando, comando)
@@ -52,10 +52,29 @@ def _alvo_do_fluxo(argumentos):
 
 
 def iniciar_rota(projeto, titulo, acao, argumentos, simular):
-    execucao = Execucao(projeto, titulo, _alvo_do_fluxo(argumentos), TIPO_FLUXO)
+    execucao = Execucao(projeto, titulo, _alvo_do_fluxo(argumentos), TIPO_FLUXO, acao=acao, simulada=simular)
     execucao.agente = "motor"
     rotas = Projeto(projeto["caminho"], projeto.get("rotas"))
     return _disparar(execucao, rodar_rota, rotas, acao, argumentos, simular)
+
+
+def iniciar_terminal(projeto, titulo, acao, argumentos, comando):
+    linha, processo = processos.iniciar_terminal(comando, projeto["caminho"])
+    execucao = Execucao(projeto, titulo, _alvo_do_fluxo(argumentos), TIPO_FLUXO, acao=acao)
+    execucao.agente = "terminal"
+    execucao.processo = processo
+    execucao.escrever("$ " + linha)
+    execucao.escrever("Sessão aberta numa janela de terminal. Esta execução termina quando a janela fechar.")
+    return {**_disparar(execucao, aguardar_terminal), "linha": linha}
+
+
+def em_andamento(projeto_id, acao, alvo):
+    numero = _alvo_do_fluxo([alvo]).get("numero") if alvo else None
+    if numero is None:
+        return False
+    with _trava:
+        return any(e.status == RODANDO and not e.simulada and e.projeto == projeto_id and e.acao == acao
+                   and e.alvo.get("numero") == numero for e in _ativas.values())
 
 
 def cancelar(identificador):

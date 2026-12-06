@@ -7,7 +7,7 @@ from unittest import mock
 
 import apoio
 
-from orquestra import armazenamento, cerebro, erros, execucoes, gh, github, processos, progresso, projetos, referencias, rotas, servidor, tarefas, triagem
+from orquestra import armazenamento, cerebro, erros, execucoes, gh, github, progresso, projetos, referencias, rotas, servidor, tarefas, triagem
 from orquestra.api import Requisicao
 
 FLUXO = textwrap.dedent('''
@@ -251,7 +251,7 @@ class TesteEtapas(unittest.TestCase):
         rotas.definir_regras(self.projeto, "tarefa", ["spec"], [], False)
         progresso.alterar(pid, self.fases(), "12", "spec", "concluir")
         corpo = lambda issue: {"acao": "tarefa", "argumentos": [issue, "feat", "x"], "alvo": ""}
-        with mock.patch.object(processos, "abrir_terminal", return_value="ok") as terminal:
+        with mock.patch.object(execucoes, "iniciar_terminal", return_value={"id": "t"}) as terminal:
             self.assertTrue(chamar("POST", f"/api/projetos/{pid}/fluxo/rodar", corpo("12"))["terminal"])
             with self.assertRaises(progresso.DependenciaPendente):
                 chamar("POST", f"/api/projetos/{pid}/fluxo/rodar", corpo("13"))

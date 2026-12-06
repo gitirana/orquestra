@@ -96,6 +96,18 @@ def rodar_comando(execucao, comando):
     finalizar(execucao, status)
 
 
+def aguardar_terminal(execucao):
+    try:
+        codigo = execucao.processo.wait()
+        status = OK if codigo == 0 or execucao.cancelada else ERRO
+        if codigo != 0 and not execucao.cancelada:
+            execucao.escrever(f"✖ terminal terminou com código {codigo}")
+    except Exception as erro:
+        execucao.escrever(f"✖ {erro}")
+        status = ERRO
+    finalizar(execucao, status)
+
+
 def _registrar_resumo(execucao, registro):
     if execucao.tipo != TIPO_AGENTE and not resumos.extrair_do_agente(execucao.linhas):
         return

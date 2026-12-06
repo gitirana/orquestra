@@ -43,13 +43,12 @@ def encerrar(processo):
         processo.kill()
 
 
-def abrir_terminal(comando, cwd):
+def iniciar_terminal(comando, cwd):
     linha = subprocess.list2cmdline(comando)
     if os.name == "nt":
-        subprocess.Popen(f'cmd /k "{linha}"', cwd=cwd, creationflags=NOVO_CONSOLE, env=ambiente())
-        return linha
-    for emulador in ("x-terminal-emulator", "gnome-terminal", "konsole"):
+        processo = subprocess.Popen(f'cmd /c "{linha} || pause"', cwd=cwd, creationflags=NOVO_CONSOLE, env=ambiente())
+        return linha, processo
+    for emulador, opcao in (("gnome-terminal", ["--wait", "--"]), ("konsole", ["--nofork", "-e"]), ("xterm", ["-e"])):
         if existe(emulador):
-            subprocess.Popen([emulador, "-e", *comando], cwd=cwd)
-            return linha
+            return linha, subprocess.Popen([emulador, *opcao, *comando], cwd=cwd)
     raise ValueError(f"Nenhum terminal encontrado. Rode manualmente: {linha}")
