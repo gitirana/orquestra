@@ -150,11 +150,11 @@ function botaoDividido(issue) {
   return `
     <span class="dividido">
       <button class="mini primario" data-acao="iniciar-tarefa" data-numero="${issue.numero}">Iniciar fluxo</button>
-      <button class="mini primario seta" data-acao="alternar-menu" data-menu="${menu}" aria-haspopup="menu" aria-expanded="false" aria-label="Mais ações da issue #${issue.numero}">▾</button>
+      <button type="button" class="mini primario seta" data-acao="alternar-menu" data-menu="${menu}" aria-controls="menu-${menu}" aria-expanded="false" aria-label="Mais ações da issue #${issue.numero}">▾</button>
     </span>
-    <div class="painel-menu menu-acao" id="menu-${menu}" role="menu" hidden>
-      <button class="item-menu" role="menuitem" data-acao="iniciar-tarefa" data-numero="${issue.numero}">Iniciar fluxo <small>padrão</small></button>
-      <button class="item-menu" role="menuitem" data-acao="delegar" data-tipo="issue" data-numero="${issue.numero}">Delegar a um agente… <small>escolher modelo</small></button>
+    <div class="painel-menu menu-acao" id="menu-${menu}" hidden>
+      <button type="button" class="item-menu" data-acao="iniciar-tarefa" data-numero="${issue.numero}">Iniciar fluxo <small>padrão</small></button>
+      <button type="button" class="item-menu" data-acao="delegar" data-tipo="issue" data-numero="${issue.numero}">Delegar a um agente… <small>escolher modelo</small></button>
       ${linkExterno(issue.url, "Abrir no GitHub ↗", "item-menu")}
     </div>`;
 }
