@@ -17,6 +17,12 @@ def candidatos():
         return
 
 
+def usar_utf8():
+    for fluxo in (sys.stdout, sys.stderr):
+        if hasattr(fluxo, "reconfigure"):
+            fluxo.reconfigure(encoding="utf-8")
+
+
 def orquestra():
     for candidato in candidatos():
         if candidato and (Path(candidato) / "orquestra" / "motor").is_dir():
@@ -25,6 +31,7 @@ def orquestra():
 
 
 if __name__ == "__main__":
+    usar_utf8()
     sys.path.insert(0, str(orquestra()))
     from orquestra.motor.cli import principal
 
