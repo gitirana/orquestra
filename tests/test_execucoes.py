@@ -1,4 +1,5 @@
 import json
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -7,7 +8,7 @@ from unittest import mock
 
 from apoio import agente_falso, esperar, esperar_linha
 
-from orquestra import agentes, cerebro, execucoes, projetos
+from orquestra import agentes, cerebro, execucoes, processos, projetos
 from orquestra.execucoes import estatisticas, executor, modelo
 from orquestra.motor import interpretador
 
@@ -100,6 +101,26 @@ class TesteComandoDoFluxo(unittest.TestCase):
     def test_comando_com_falha(self):
         final = concluir(execucoes.iniciar_comando(self.projeto, "t", [sys.executable, "-c", "raise SystemExit(3)"]))
         self.assertEqual(final["status"], "erro")
+
+    def test_terminal_fica_rodando_ate_a_janela_fechar_e_bloqueia_repeticao(self):
+        processo = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+        with mock.patch.object(processos, "iniciar_terminal", return_value=("claude", processo)):
+            resumo = execucoes.iniciar_terminal(self.projeto, "tarefa 7", "tarefa", ["7", "feat"], ["x"])
+        self.assertEqual(resumo["status"], "rodando")
+        self.assertEqual(resumo["acao"], "tarefa")
+        self.assertEqual(resumo["alvo"], {"numero": 7})
+        self.assertTrue(execucoes.em_andamento(self.projeto["id"], "tarefa", "7"))
+        self.assertFalse(execucoes.em_andamento(self.projeto["id"], "tarefa", "8"))
+        processo.terminate()
+        final = concluir(resumo)
+        self.assertEqual(final["status"], "erro")
+        self.assertFalse(execucoes.em_andamento(self.projeto["id"], "tarefa", "7"))
+
+    def test_terminal_encerrado_com_sucesso(self):
+        processo = subprocess.Popen([sys.executable, "-c", "pass"])
+        with mock.patch.object(processos, "iniciar_terminal", return_value=("claude", processo)):
+            resumo = execucoes.iniciar_terminal(self.projeto, "tarefa 7", "tarefa", ["7"], ["x"])
+        self.assertEqual(concluir(resumo)["status"], "ok")
 
 
 class TesteRotaNoMotor(unittest.TestCase):

@@ -2,7 +2,7 @@ import { api } from "../nucleo/api.js";
 import { aviso, tentar } from "../nucleo/aviso.js";
 import { $, $$, esc } from "../nucleo/dom.js";
 import { estado, faseDoFluxo } from "../nucleo/estado.js";
-import { abrirExecucao, carregarEstado, selecionar } from "../nucleo/navegacao.js";
+import { abrirExecucao, atualizarAbaAtual, carregarEstado, renderLateral, selecionar } from "../nucleo/navegacao.js";
 import { abrirDialogo, rodapeDialogo } from "../componentes/dialogo.js";
 import { htmlRegras } from "./etapas.js";
 
@@ -130,6 +130,9 @@ export async function rodarAcao(acao, argumentos, simular, forcar = false, alvo 
   }
   if (resposta.terminal) {
     aviso(`Aberto no terminal: ${resposta.comando}`);
+    estado.execucoes = [resposta.execucao, ...estado.execucoes.filter((e) => e.id !== resposta.execucao.id)];
+    renderLateral();
+    atualizarAbaAtual();
     return;
   }
   await abrirExecucao(resposta.execucao.id);

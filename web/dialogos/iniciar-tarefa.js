@@ -1,5 +1,6 @@
+import { aviso } from "../nucleo/aviso.js";
 import { esc } from "../nucleo/dom.js";
-import { estado, faseDoFluxo } from "../nucleo/estado.js";
+import { estado, faseDoFluxo, rodando } from "../nucleo/estado.js";
 import { normalizar } from "../nucleo/formato.js";
 import { abrirDialogo, rodapeDialogo } from "../componentes/dialogo.js";
 import { rodarAcao } from "../abas/fluxo.js";
@@ -25,6 +26,7 @@ function tipoSugerido(rotulos) {
 
 function dialogoIniciarTarefa(numeroAlvo) {
   const issue = estado.github.issues.find((i) => i.numero === Number(numeroAlvo));
+  if (rodando().some((e) => e.alvo && e.alvo.numero === issue.numero && !e.titulo.endsWith("(simulação)"))) return aviso(`A issue #${issue.numero} já tem um fluxo em execução`);
   const fase = faseDoFluxo("tarefa");
   const sugerido = tipoSugerido(issue.rotulos);
   abrirDialogo(

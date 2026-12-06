@@ -1,8 +1,9 @@
 import { $, esc } from "../nucleo/dom.js";
-import { FILTRO_ISSUES_PADRAO, estado, faseDoFluxo } from "../nucleo/estado.js";
+import { FILTRO_ISSUES_PADRAO, estado, faseDoFluxo, rodando } from "../nucleo/estado.js";
 import { normalizar, tempoRelativo } from "../nucleo/formato.js";
 import { GITHUB_VAZIO, carregarGithub } from "../nucleo/github.js";
 import { linkExterno } from "../componentes/links.js";
+import { rodarAcao } from "./fluxo.js";
 import { responsavel } from "../componentes/responsavel.js";
 
 const PROXIMAS = [
@@ -15,6 +16,7 @@ const PROXIMAS = [
   ["planejar", "Planejar épico"],
   ["iniciar", "Iniciar"],
 ];
+const ETAPA_SEGUINTE = { tarefa: ["entregar", "pr"] };
 const SITUACOES = [["", "Todas"], ["bloqueadas", "Bloqueadas"], ["livres", "Livres"], ["com-pr", "Com PR"], ["sem-pr", "Sem PR"]];
 
 function faseDaIssue(issue) {
@@ -145,6 +147,29 @@ export function renderIssues() {
   restaurarFoco(foco);
 }
 
+function execucaoAtiva(issue) {
+  return rodando().find((e) => e.alvo && e.alvo.numero === issue.numero && !e.titulo.endsWith("(simulação)"));
+}
+
+function entregaPendente(issue) {
+  if (issue.pr) return null;
+  const ultima = estado.execucoes.find((e) => e.alvo && e.alvo.numero === issue.numero && e.status !== "rodando" && !e.titulo.endsWith("(simulação)"));
+  const proximas = ultima?.status === "ok" ? ETAPA_SEGUINTE[ultima.acao] : null;
+  return proximas?.map(faseDoFluxo).find(Boolean) || null;
+}
+
+function argumentosDaEtapa(fase, issue) {
+  return fase.argumentos.map((nome) => (/titulo|título/i.test(nome) ? issue.titulo : /issue|alvo|numero|número/i.test(nome) ? String(issue.numero) : ""));
+}
+
+function botaoEntregar(issue, fase) {
+  return `<button class="mini primario" data-acao="rodar-etapa" data-fase="${esc(fase.nome)}" data-numero="${issue.numero}">${fase.terminal ? "Abrir no terminal: " : ""}${esc(fase.nome)}</button>`;
+}
+
+function botaoEmExecucao(ativa) {
+  return `<button class="mini primario" disabled title="${esc(ativa.titulo)}">● Em execução…</button>`;
+}
+
 function botaoDividido(issue) {
   const menu = `issue-${issue.numero}`;
   return `
@@ -159,24 +184,41 @@ function botaoDividido(issue) {
     </div>`;
 }
 
+function acaoDoCartao(issue, ativa, seguinte, iniciavel) {
+  if (ativa) return botaoEmExecucao(ativa);
+  if (seguinte) return botaoEntregar(issue, seguinte);
+  if (iniciavel) return botaoDividido(issue);
+  return `<button class="mini primario" data-acao="delegar" data-tipo="issue" data-numero="${issue.numero}">Delegar</button>`;
+}
+
+function proximaDoCartao(issue, ativa, seguinte) {
+  if (ativa) return { codigo: "executando", texto: `Em execução: ${ativa.acao || ativa.titulo}` };
+  if (seguinte) return { codigo: "entregar", texto: `Concluída a etapa anterior. Rodar ${seguinte.nome}` };
+  return issue.proxima;
+}
+
 function cartaoIssue(issue) {
   const iniciavel = Boolean(faseDoFluxo("tarefa")) && !issue.pr;
+  const ativa = execucaoAtiva(issue);
+  const seguinte = ativa ? null : entregaPendente(issue);
+  const proxima = proximaDoCartao(issue, ativa, seguinte);
   return `
-    <div class="cartao">
+    <div class="cartao ${ativa ? "em-andamento" : ""}">
       <div class="cartao-titulo">${esc(issue.titulo)}</div>
       <div class="meta"><span>#${issue.numero}</span>${issue.responsaveis.map((r) => `<span>${esc(r)}</span>`).join("")}${issue.pr ? `<span>PR #${issue.pr}</span>` : ""}</div>
       <div class="selos">
         ${issue.bloqueio.bloqueada ? `<span class="selo falhou" title="${esc(textoBloqueio(issue.bloqueio))}">bloqueada</span>` : ""}
         ${issue.bloqueia.length ? `<span class="selo alerta">bloqueia ${issue.bloqueia.map((n) => `#${n}`).join(", ")}</span>` : ""}
+        ${ativa ? `<span class="selo ok">em execução</span>` : ""}
         ${issue.status ? `<span class="selo info">${esc(issue.status)}</span>` : ""}
         ${issue.rotulos.map((r) => `<span class="selo">${esc(r)}</span>`).join("")}
       </div>
-      <div class="proxima proxima-${esc(issue.proxima.codigo)}"><span>Próxima ação</span>${esc(issue.proxima.texto)}</div>
+      <div class="proxima proxima-${esc(proxima.codigo)}"><span>Próxima ação</span>${esc(proxima.texto)}</div>
       <div class="responsavel">
         <div class="quem">${responsavel(faseDaIssue(issue), issue.numero)}</div>
         <div class="botoes">
           ${linkExterno(issue.url, "Abrir", "botao mini")}
-          ${iniciavel ? botaoDividido(issue) : `<button class="mini primario" data-acao="delegar" data-tipo="issue" data-numero="${issue.numero}">Delegar</button>`}
+          ${acaoDoCartao(issue, ativa, seguinte, iniciavel)}
         </div>
       </div>
     </div>`;
@@ -195,6 +237,11 @@ export function aoFiltrarIssues(evento) {
 export const ABA_ISSUES = { id: "issues", rotulo: "Issues", carregar: carregarGithub, render: renderIssues };
 
 export const ACOES_ISSUES = {
+  "rodar-etapa": (d) => {
+    const issue = estado.github.issues.find((i) => i.numero === Number(d.numero));
+    const fase = faseDoFluxo(d.fase);
+    return rodarAcao(fase.nome, argumentosDaEtapa(fase, issue), false, false, String(issue.numero));
+  },
   "limpar-filtros": () => {
     estado.filtroIssues = { ...FILTRO_ISSUES_PADRAO, agrupar: estado.filtroIssues.agrupar };
     atualizarListaIssues();

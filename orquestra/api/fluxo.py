@@ -1,4 +1,4 @@
-from .. import execucoes, processos, progresso, projetos, rotas
+from .. import execucoes, progresso, projetos, rotas
 from .roteador import projeto_ou_404
 
 
@@ -34,14 +34,18 @@ def registrar(roteador):
         if not simular and not corpo.get("forcar"):
             alvo = corpo.get("alvo") or (argumentos[0] if argumentos else "")
             progresso.verificar_dependencias(identificador, rotas.fases(projeto)["fases"], acao, alvo)
+        alvo = corpo.get("alvo") or (argumentos[0] if argumentos else "")
+        if not simular and execucoes.em_andamento(identificador, acao, alvo):
+            raise ValueError(f"{acao} já está em execução para {alvo or 'este projeto'}")
         comando, terminal = rotas.comando_acao(projeto, acao, argumentos, simular)
-        if terminal:
-            return {"terminal": True, "comando": processos.abrir_terminal(comando, projeto["caminho"])}
         titulo = _titulo(acao, argumentos, simular)
+        if terminal:
+            execucao = execucoes.iniciar_terminal(projeto, titulo, acao, rotas.limpar_argumentos(argumentos), comando)
+            return {"terminal": True, "comando": " ".join(comando[1:]), "execucao": execucao}
         if rotas.usa_motor(projeto):
             execucao = execucoes.iniciar_rota(projeto, titulo, acao, rotas.limpar_argumentos(argumentos), simular)
         else:
-            execucao = execucoes.iniciar_comando(projeto, titulo, comando)
+            execucao = execucoes.iniciar_comando(projeto, titulo, comando, acao)
         return {"terminal": False, "execucao": execucao}
 
     @roteador.rota("GET", r"/api/projetos/(\w+)/progresso")
