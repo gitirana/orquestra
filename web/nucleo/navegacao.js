@@ -174,7 +174,9 @@ export function fecharMenus() {
 }
 
 export function aoClicarFora(evento) {
-  if (evento.target.closest(".painel-menu, [data-acao='alternar-menu']")) return;
+  const alvo = evento.target;
+  if (alvo.closest("[data-acao='alternar-menu']")) return;
+  if (alvo.closest(".painel-menu") && !alvo.closest("[data-acao], a")) return;
   fecharMenus();
 }
 
