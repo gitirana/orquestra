@@ -1,6 +1,7 @@
 import { $, esc } from "../nucleo/dom.js";
 import { FILTRO_ISSUES_PADRAO, estado, faseDoFluxo } from "../nucleo/estado.js";
-import { normalizar } from "../nucleo/formato.js";
+import { normalizar, tempoRelativo } from "../nucleo/formato.js";
+import { GITHUB_VAZIO, carregarGithub } from "../nucleo/github.js";
 import { linkExterno } from "../componentes/links.js";
 import { responsavel } from "../componentes/responsavel.js";
 
@@ -107,7 +108,7 @@ export function contagemIssues(issues) {
   return `${visiveis === issues.length ? issues.length : `${visiveis} de ${issues.length}`}${bloqueadas ? ` · ${bloqueadas} bloqueada${bloqueadas > 1 ? "s" : ""}` : ""}`;
 }
 
-function renderIssues() {
+function atualizarListaIssues() {
   const issues = estado.github?.issues || [];
   const lista = $("#lista-issues");
   if (!lista) return;
@@ -115,6 +116,33 @@ function renderIssues() {
   $("#contador-issues").textContent = contagemIssues(issues);
   const filtros = $("#filtros-issues");
   if (filtros) filtros.outerHTML = filtrosIssues(issues);
+}
+
+function focoAtual() {
+  const campo = document.activeElement?.dataset?.filtro;
+  return { campo, cursor: campo === "busca" ? document.activeElement.selectionStart : null };
+}
+
+function restaurarFoco({ campo, cursor }) {
+  if (!campo) return;
+  const elemento = $(`[data-filtro="${campo}"]`);
+  elemento?.focus();
+  if (cursor !== null && elemento) elemento.setSelectionRange(cursor, cursor);
+}
+
+export function renderIssues() {
+  const g = estado.github || GITHUB_VAZIO;
+  const foco = focoAtual();
+  $("#conteudo").innerHTML = `
+    <div class="barra">
+      <span>${g.atualizado ? `GitHub atualizado ${tempoRelativo(g.atualizado)} · cache de 1 min` : ""}</span>
+      <button class="mini" data-acao="atualizar">Atualizar</button>
+    </div>
+    ${g.erros.length ? `<div class="erros">${g.erros.map(esc).join("<br>")}</div>` : ""}
+    <h2>Issues abertas <span class="contador" id="contador-issues">${contagemIssues(g.issues)}</span></h2>
+    ${g.issues.length ? filtrosIssues(g.issues) : ""}
+    <div id="lista-issues">${listaIssues(g.issues)}</div>`;
+  restaurarFoco(foco);
 }
 
 function cartaoIssue(issue) {
@@ -134,8 +162,8 @@ function cartaoIssue(issue) {
         <div class="quem">${responsavel(faseDaIssue(issue), issue.numero)}</div>
         <div class="botoes">
           ${linkExterno(issue.url, "Abrir", "botao mini")}
-          ${temTarefa && !issue.pr ? `<button class="mini" data-acao="iniciar-tarefa" data-numero="${issue.numero}">Iniciar no fluxo</button>` : ""}
-          <button class="mini primario" data-acao="delegar" data-tipo="issue" data-numero="${issue.numero}">Delegar</button>
+          ${temTarefa && !issue.pr ? `<button class="mini primario" data-acao="iniciar-tarefa" data-numero="${issue.numero}">Iniciar fluxo</button>` : ""}
+          <button class="mini ${temTarefa && !issue.pr ? "" : "primario"}" data-acao="delegar" data-tipo="issue" data-numero="${issue.numero}">Delegar</button>
         </div>
       </div>
     </div>`;
@@ -145,15 +173,17 @@ export function aoFiltrarIssues(evento) {
   const campo = evento.target.closest("[data-filtro]");
   if (!campo) return;
   estado.filtroIssues[campo.dataset.filtro] = campo.value;
-  if (campo.tagName !== "INPUT") return renderIssues();
+  if (campo.tagName !== "INPUT") return atualizarListaIssues();
   const issues = estado.github?.issues || [];
   $("#lista-issues").innerHTML = listaIssues(issues);
   $("#contador-issues").textContent = contagemIssues(issues);
 }
 
+export const ABA_ISSUES = { id: "issues", rotulo: "Issues", carregar: carregarGithub, render: renderIssues };
+
 export const ACOES_ISSUES = {
   "limpar-filtros": () => {
     estado.filtroIssues = { ...FILTRO_ISSUES_PADRAO, agrupar: estado.filtroIssues.agrupar };
-    renderIssues();
+    atualizarListaIssues();
   },
 };

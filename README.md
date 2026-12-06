@@ -3,7 +3,7 @@
 Painel local para gerenciar projetos e orquestrar os agentes de IA de cada fase do workflow (Claude Code, Antigravity CLI, Codex CLI), com foco em gastar o mínimo de tokens.
 
 - **Projetos:** pasta local, repositório, GitHub Project, links (Figma, deploy, docs...) e ferramentas usadas.
-- **Visão geral:** PRs e issues abertos com checks, revisão, status no GitHub Project, fase do workflow e quem é o responsável por ela (ou o agente rodando naquele item agora).
+- **Issues e Pull requests:** abas separadas. Issues com filtros, bloqueio e próxima ação, e botão principal para iniciar o fluxo; PRs com checks, revisão, status no GitHub Project, fase do workflow e quem é o responsável por ela (ou o agente rodando naquele item agora).
 - **Ações por item:** abrir no GitHub e resolver você mesmo, ou delegar a um agente escolhendo agente, modelo e fallback (revisar, corrigir apontamentos, concluir e fazer merge, analisar ou implementar issue, prompt livre). O prompt e o tamanho estimado em tokens aparecem antes do envio.
 - **Fluxo:** lê o `rotas.json` do projeto (o mesmo do `.\ia`) e deixa trocar, reordenar, adicionar e remover os executores de cada etapa. Também roda as ações: as não interativas em segundo plano, com log ao vivo; as interativas ou com confirmação, numa janela de terminal.
 - **Execuções e uso:** log de cada delegação, cancelamento, tokens e custo do Claude Code (via `stream-json`), pulos por cota e o resumo do `.ai/logs/fluxo.jsonl`.

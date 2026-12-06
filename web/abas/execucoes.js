@@ -3,6 +3,7 @@ import { $, esc } from "../nucleo/dom.js";
 import { estado, rodando } from "../nucleo/estado.js";
 import { duracao, numero, tempoRelativo } from "../nucleo/formato.js";
 import { aviso } from "../nucleo/aviso.js";
+import { abaGithubAberta } from "../nucleo/github.js";
 import { abrirExecucao, renderAbaAtual, renderLateral } from "../nucleo/navegacao.js";
 import { carregarResumos, cartaoResumo, resumoDaExecucao } from "../componentes/resumo.js";
 
@@ -78,7 +79,7 @@ export async function acompanharRodando() {
   if (!rodando().length) return;
   estado.execucoes = await api(`/api/execucoes?projeto=${estado.atual}`);
   renderLateral();
-  if (estado.aba === "visao" && estado.github) renderAbaAtual();
+  if (abaGithubAberta() && estado.github) renderAbaAtual();
   if (estado.aba === "execucoes" && aberta?.status === "rodando" && !rodando().some((e) => e.id === estado.aberta)) renderExecucoes();
 }
 
