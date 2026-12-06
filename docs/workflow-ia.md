@@ -24,7 +24,7 @@ A ordem põe primeiro quem gasta cota fora do plano do Claude (Antigravity e Cod
 
 ## O motor
 
-As delegações externas passam pelo `scripts/ia/fluxo.py`, um atalho para o motor único em `orquestra/motor/` (o mesmo que roda as rotas do Buffd). As rotas e os executores ficam em `scripts/ia/rotas.json`, e a aba Fluxo do próprio Orquestra mostra e edita esse arquivo, se o Orquestra estiver cadastrado nele.
+As delegações externas passam pelo `scripts/ia/fluxo.py`, um atalho para o motor único em `orquestra/motor/` (o mesmo que roda as rotas do Buffd). As rotas e os executores ficam em `scripts/ia/rotas.json`, e a aba Fluxo do próprio Orquestra mostra e edita esse arquivo, se o Orquestra estiver cadastrado nele. Cada ação aceita a chave opcional `seguinte` (lista de nomes de ações, ex.: `"seguinte": ["entregar", "pr"]`): o card da issue oferece a primeira que existir depois que a ação termina com sucesso. Sem a chave, vale o padrão `tarefa` → `entregar`/`pr`; lista vazia desliga a sugestão.
 
 ```powershell
 python scripts/ia/fluxo.py rotas

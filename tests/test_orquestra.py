@@ -78,6 +78,18 @@ class TesteRotas(unittest.TestCase):
         self.assertEqual(fases["spec"]["ultima"]["executor"], "haiku")
         self.assertIn({"executor": "agy", "status": "pulado", "total": 1}, dados["uso"])
 
+    def test_fases_expoe_seguinte_declarada_e_filtra_invalidas(self):
+        projeto = criar_projeto()
+        arquivo = rotas.arquivo_rotas(projeto)
+        dados = json.loads(arquivo.read_text(encoding="utf-8"))
+        dados["acoes"]["tarefa"]["seguinte"] = ["entregar", "inexistente", "tarefa"]
+        dados["acoes"]["spec"]["seguinte"] = []
+        arquivo.write_text(json.dumps(dados), encoding="utf-8")
+        fases = {f["nome"]: f for f in rotas.fases(projeto)["fases"]}
+        self.assertEqual(fases["tarefa"]["seguinte"], ["entregar"])
+        self.assertEqual(fases["spec"]["seguinte"], [])
+        self.assertIsNone(fases["entregar"]["seguinte"])
+
     def test_definir_executores_preserva_quebra_de_linha(self):
         projeto = criar_projeto("\r\n")
         rotas.definir_executores(projeto, "spec", 0, ["haiku", "agy"])
