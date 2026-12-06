@@ -1,0 +1,254 @@
+import contextlib
+import io
+import json
+import subprocess
+import sys
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+import apoio
+
+from orquestra.motor import Cancelada, Motor, Parada, Projeto
+from orquestra.motor.cli import principal
+from orquestra.motor.registro import eventos
+
+RAIZ_ORQUESTRA = Path(apoio.__file__).resolve().parents[1]
+LE_PROMPT = "import sys; prompt = sys.stdin.read(); "
+
+
+def executor_python(codigo, **extras):
+    return {"comando": ["python", "-c", codigo], "stdin": True, **extras}
+
+
+EXECUTORES = {
+    "cota": executor_python(LE_PROMPT + "print('Error: usage limit reached'); sys.exit(1)"),
+    "quebra": executor_python(LE_PROMPT + "print('erro de verdade'); sys.exit(2)"),
+    "eco": executor_python(LE_PROMPT + "print('recebi:' + prompt)"),
+    "sumido": {"comando": ["nao-existe-123"], "stdin": True},
+    "argumento": {"comando": ["python", "-c", "import sys; print('arg:' + sys.argv[-1])"], "stdin": False},
+}
+
+
+class ConsoleDeTeste:
+    def __init__(self, respostas=()):
+        self.linhas = []
+        self.perguntas = []
+        self.respostas = list(respostas)
+        self.processo = None
+        self.cancelada = False
+
+    def escrever(self, texto):
+        self.linhas.extend(str(texto).splitlines())
+
+    def confirmar(self, texto):
+        self.perguntas.append(texto)
+        return self.respostas.pop(0) if self.respostas else False
+
+
+def criar_projeto(acoes, executores=None, arquivos=None):
+    raiz = Path(tempfile.mkdtemp())
+    pasta = raiz / "scripts" / "ia"
+    pasta.mkdir(parents=True)
+    rotas = {"acoes": acoes}
+    if executores is not False:
+        rotas["executores"] = executores or EXECUTORES
+    (pasta / "rotas.json").write_text(json.dumps(rotas), encoding="utf-8")
+    for relativo, conteudo in (arquivos or {}).items():
+        destino = raiz / relativo
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        destino.write_text(textwrap.dedent(conteudo), encoding="utf-8")
+    return Projeto(raiz)
+
+
+def acao_ia(executores, prompt=None, saida=None, argumentos=()):
+    etapa = {"tipo": "ia", "prompt": prompt or {"texto": "faça {pedido}"}, "executores": executores}
+    if saida:
+        etapa["saida"] = saida
+    return {"descricao": "d", "argumentos": list(argumentos), "etapas": [etapa]}
+
+
+class TesteEtapaDeIA(unittest.TestCase):
+    def rodar(self, projeto, acao, *argumentos, **opcoes):
+        console = ConsoleDeTeste(opcoes.pop("respostas", ()))
+        Motor(projeto, console, **opcoes).rodar(acao, argumentos)
+        return console
+
+    def test_fallback_por_cota_grava_saida_e_log(self):
+        projeto = criar_projeto({"texto": acao_ia(["cota", "eco"], saida=".ai/texto/{pedido}.md",
+                                                  argumentos=["pedido"])})
+        console = self.rodar(projeto, "texto", "notas")
+        self.assertIn("recebi:faça notas", console.linhas)
+        self.assertEqual((projeto.raiz / ".ai/texto/notas.md").read_text(encoding="utf-8").strip(),
+                         "recebi:faça notas")
+        self.assertEqual([(e["executor"], e["status"]) for e in eventos(projeto)], [("cota", "pulado"), ("eco", "ok")])
+
+    def test_erro_real_para_a_cadeia(self):
+        projeto = criar_projeto({"x": acao_ia(["quebra", "eco"])})
+        with self.assertRaises(Parada):
+            self.rodar(projeto, "x")
+        self.assertEqual([(e["executor"], e["status"]) for e in eventos(projeto)], [("quebra", "falhou")])
+
+    def test_executavel_ausente_e_pulado(self):
+        projeto = criar_projeto({"x": acao_ia(["sumido", "eco"])})
+        self.rodar(projeto, "x")
+        self.assertEqual(eventos(projeto)[0]["status"], "pulado")
+
+    def test_cadeia_sem_cota_para_com_aviso(self):
+        projeto = criar_projeto({"x": acao_ia(["cota"])})
+        with self.assertRaisesRegex(Parada, "Nenhum executor"):
+            self.rodar(projeto, "x")
+
+    def test_simular_nao_executa_nem_registra(self):
+        projeto = criar_projeto({"x": acao_ia(["cota", "eco"])})
+        console = self.rodar(projeto, "x", simular=True)
+        self.assertIn("▶ x: cota → eco", console.linhas)
+        self.assertEqual(eventos(projeto), [])
+
+    def test_executor_forcado_ignora_a_rota(self):
+        projeto = criar_projeto({"x": acao_ia(["cota"])})
+        self.rodar(projeto, "x", executor="eco")
+        self.assertEqual(eventos(projeto)[0]["executor"], "eco")
+
+    def test_executor_desconhecido(self):
+        projeto = criar_projeto({"x": acao_ia(["fantasma"])})
+        with self.assertRaisesRegex(Parada, "Executor desconhecido: fantasma"):
+            self.rodar(projeto, "x")
+
+    def test_prompt_por_argumento(self):
+        projeto = criar_projeto({"x": acao_ia(["argumento"], argumentos=["pedido"])})
+        self.assertIn("arg:faça a b", self.rodar(projeto, "x", "a", "b").linhas)
+
+    def test_prompt_toml_com_args_e_arquivo(self):
+        toml = '''
+            prompt = """
+            Revise {{args}}.
+            @{notas.txt}
+            """
+        '''
+        projeto = criar_projeto({"x": acao_ia(["eco"], prompt={"toml": "p.toml", "args": "{base}"},
+                                              argumentos=["base"])},
+                                arquivos={"p.toml": toml, "notas.txt": "conteúdo das notas"})
+        linhas = self.rodar(projeto, "x", "main").linhas
+        self.assertIn("recebi:Revise main.", linhas)
+        self.assertIn("conteúdo das notas", linhas)
+
+    def test_cancelada_nao_vira_erro_de_executor(self):
+        projeto = criar_projeto({"x": acao_ia(["eco"])})
+        console = ConsoleDeTeste()
+        console.cancelada = True
+        with self.assertRaises(Cancelada):
+            Motor(projeto, console).rodar("x")
+
+
+class TesteOutrasEtapas(unittest.TestCase):
+    def test_argumentos_faltando(self):
+        projeto = criar_projeto({"x": acao_ia(["eco"], argumentos=["pedido"])})
+        with self.assertRaisesRegex(Parada, "uso: x <pedido>"):
+            Motor(projeto, ConsoleDeTeste()).rodar("x")
+
+    def test_script_que_falha_para_e_registra(self):
+        projeto = criar_projeto({"x": {"argumentos": [], "etapas": [
+            {"tipo": "script", "comando": ["python", "-c", "import sys; print('rodou'); sys.exit(3)"]}]}})
+        console = ConsoleDeTeste()
+        with self.assertRaisesRegex(Parada, "script falhou"):
+            Motor(projeto, console).rodar("x")
+        self.assertIn("rodou", console.linhas)
+        self.assertEqual(eventos(projeto)[0]["status"], "falhou")
+
+    def test_encadeia_e_confirmacao(self):
+        acoes = {
+            "a": {"argumentos": ["n"], "etapas": [{"tipo": "manual", "texto": "passo a {n}"}]},
+            "b": {"argumentos": [], "etapas": [{"tipo": "manual", "texto": "passo b"}]},
+            "tudo": {"argumentos": ["n"], "encadeia": [["a", "{n}"], ["confirmar", "seguir com {n}?"], ["b"]]},
+        }
+        projeto = criar_projeto(acoes)
+        console = ConsoleDeTeste(respostas=[True])
+        Motor(projeto, console).rodar("tudo", ["7"])
+        self.assertEqual(console.perguntas, ["seguir com 7?"])
+        self.assertEqual([l for l in console.linhas if l.startswith("✋")], ["✋ passo a 7", "✋ passo b"])
+        with self.assertRaisesRegex(Parada, "Parado a pedido do autor"):
+            Motor(projeto, ConsoleDeTeste(respostas=[False])).rodar("tudo", ["7"])
+        Motor(projeto, ConsoleDeTeste(), confirmar_tudo=True).rodar("tudo", ["7"])
+
+    def test_ganchos_preparam_valores_e_verificam_gate(self):
+        ganchos = '''
+            def preparar(valores, raiz):
+                valores["spec"] = valores["spec"].zfill(3)
+                return valores
+
+            def design_aprovado(valores, raiz):
+                return (raiz / f"{valores['spec']}.ok").exists()
+        '''
+        projeto = criar_projeto({"plano": {"argumentos": ["spec"], "etapas": [
+            {"tipo": "gate", "verifica": "design_aprovado", "texto": "design {spec} pendente"},
+            {"tipo": "manual", "texto": "plano {spec}"}]}}, arquivos={"scripts/ia/ganchos.py": ganchos})
+        with self.assertRaisesRegex(Parada, "design 005 pendente"):
+            Motor(projeto, ConsoleDeTeste()).rodar("plano", ["5"])
+        (projeto.raiz / "005.ok").write_text("", encoding="utf-8")
+        console = ConsoleDeTeste()
+        Motor(projeto, console).rodar("plano", ["5"])
+        self.assertIn("✋ plano 005", console.linhas)
+
+    def test_gate_sem_gancho(self):
+        projeto = criar_projeto({"x": {"argumentos": [], "etapas": [{"tipo": "gate", "verifica": "nada", "texto": ""}]}})
+        with self.assertRaisesRegex(Parada, "ganchos.py"):
+            Motor(projeto, ConsoleDeTeste()).rodar("x")
+
+
+class TesteCLI(unittest.TestCase):
+    def cli(self, *argumentos):
+        saida, erro = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(saida), contextlib.redirect_stderr(erro):
+            codigo = principal(list(argumentos))
+        return codigo, saida.getvalue(), erro.getvalue()
+
+    def test_rotas_uso_e_registrar(self):
+        projeto = criar_projeto({"commit": acao_ia(["cota", "eco"])})
+        codigo, saida, _ = self.cli("rotas", "--projeto", str(projeto.raiz))
+        self.assertEqual(codigo, 0)
+        self.assertIn("cota/eco", saida)
+        self.assertEqual(self.cli("uso", "--projeto", str(projeto.raiz))[0], 1)
+        self.cli("registrar", "explorar", "explorador", "ok", "12", "--projeto", str(projeto.raiz))
+        codigo, saida, _ = self.cli("uso", "--projeto", str(projeto.raiz))
+        self.assertIn("explorador", saida)
+        self.assertEqual(eventos(projeto)[0]["segundos"], 12)
+
+    def test_erro_vira_codigo_de_saida(self):
+        projeto = criar_projeto({"x": acao_ia(["quebra"])})
+        codigo, _, erro = self.cli("x", "--projeto", str(projeto.raiz))
+        self.assertEqual(codigo, 1)
+        self.assertIn("quebra terminou com código 2", erro)
+
+    def test_migrar_copia_executores_do_fluxo_legado(self):
+        legado = '''
+            FERRAMENTAS = "Read Grep"
+            EXECUTORES = {
+                "haiku": {"comando": ["claude", "-p", "--allowedTools", FERRAMENTAS], "stdin": True},
+                "opus-interativo": {"comando": ["claude", "--model", "opus"], "interativo": True},
+            }
+
+            if __name__ == "__main__":
+                raise SystemExit("não deveria rodar")
+        '''
+        projeto = criar_projeto({"x": acao_ia(["haiku"])}, executores=False,
+                                arquivos={"scripts/ia/fluxo.py": legado})
+        codigo, saida, _ = self.cli("migrar", "--projeto", str(projeto.raiz))
+        self.assertEqual(codigo, 0)
+        rotas = json.loads(projeto.arquivo_rotas.read_text(encoding="utf-8"))
+        self.assertEqual(rotas["executores"]["haiku"]["comando"][-1], "Read Grep")
+        self.assertTrue(rotas["executores"]["opus-interativo"]["interativo"])
+        self.assertIn("já tem executores", self.cli("migrar", "--projeto", str(projeto.raiz))[1])
+
+    def test_roda_como_modulo(self):
+        projeto = criar_projeto({"x": acao_ia(["eco"])})
+        resultado = subprocess.run([sys.executable, "-m", "orquestra.motor", "x", "--simular", "--projeto",
+                                    str(projeto.raiz)], cwd=RAIZ_ORQUESTRA, capture_output=True, text=True,
+                                   encoding="utf-8")
+        self.assertEqual(resultado.returncode, 0, resultado.stderr)
+        self.assertIn("▶ x: eco", resultado.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

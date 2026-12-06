@@ -6,6 +6,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+from .motor import Projeto
+
 ARGUMENTO_SEGURO = re.compile(r'^[^&|<>^%"\r\n]*$')
 
 
@@ -132,11 +134,7 @@ def definir_executores(projeto, acao, indice, nomes):
 
 
 def _gravar_rotas(projeto, rotas):
-    arquivo = arquivo_rotas(projeto)
-    quebra = "\r\n" if b"\r\n" in arquivo.read_bytes() else "\n"
-    texto = json.dumps(rotas, indent=2, ensure_ascii=False) + "\n"
-    with arquivo.open("w", encoding="utf-8", newline="") as saida:
-        saida.write(texto.replace("\n", quebra))
+    Projeto(_raiz(projeto), projeto.get("rotas")).gravar_rotas(rotas)
 
 
 def _ciclo(acoes, inicio):

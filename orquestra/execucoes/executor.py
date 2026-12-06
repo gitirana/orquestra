@@ -1,24 +1,14 @@
-import re
 import time
 from collections import deque
 
 from .. import agentes, processos, resumos
+from ..motor.cota import sem_cota
 from . import historico
 from .cadeia import montar_comando
 from .interpretador import interpretar
 from .modelo import ERRO, OK, PULADO, RODANDO, SEM_EXECUTOR, TIPO_AGENTE, FalhaExecucao, SemExecutor
 
-SINAIS_DE_COTA = re.compile(
-    r"quota|rate.?limit|usage limit|limit reached|resource_exhausted|too many requests|out of credits|"
-    r"credits exhausted|\b429\b|exceeded your",
-    re.IGNORECASE,
-)
 LINHAS_PARA_DIAGNOSTICO = 400
-CARACTERES_PARA_DIAGNOSTICO = 4000
-
-
-def sem_cota(saida):
-    return bool(SINAIS_DE_COTA.search(saida[-CARACTERES_PARA_DIAGNOSTICO:]))
 
 
 def _enviar_prompt(processo, prompt):
