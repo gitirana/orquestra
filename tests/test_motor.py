@@ -1,6 +1,7 @@
 import contextlib
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -293,6 +294,38 @@ class TesteCLI(unittest.TestCase):
                                    encoding="utf-8")
         self.assertEqual(resultado.returncode, 0, resultado.stderr)
         self.assertIn("▶ x: eco", resultado.stdout)
+
+
+class TesteAtalho(unittest.TestCase):
+    def test_fluxo_do_orquestra_e_o_atalho(self):
+        atalho = RAIZ_ORQUESTRA / "orquestra" / "motor" / "atalho.py"
+        fluxo = RAIZ_ORQUESTRA / "scripts" / "ia" / "fluxo.py"
+        self.assertEqual(fluxo.read_text(encoding="utf-8"), atalho.read_text(encoding="utf-8"))
+
+    def test_atalho_de_outro_projeto_acha_o_orquestra(self):
+        projeto = criar_projeto({"x": acao_ia(["eco"])})
+        fluxo = projeto.arquivo_rotas.with_name("fluxo.py")
+        fluxo.write_text((RAIZ_ORQUESTRA / "orquestra" / "motor" / "atalho.py").read_text(encoding="utf-8"),
+                         encoding="utf-8")
+        ambiente = {**os.environ, "ORQUESTRA": str(RAIZ_ORQUESTRA)}
+        resultado = subprocess.run([sys.executable, str(fluxo), "x"], cwd=tempfile.gettempdir(), env=ambiente,
+                                   capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(resultado.returncode, 0, resultado.stderr)
+        self.assertIn("recebi:faça {pedido}", resultado.stdout)
+        self.assertEqual(eventos(projeto)[0]["executor"], "eco")
+
+    def test_atalho_sem_orquestra_explica_o_que_fazer(self):
+        projeto = criar_projeto({"x": acao_ia(["eco"])})
+        fluxo = projeto.arquivo_rotas.with_name("fluxo.py")
+        fluxo.write_text((RAIZ_ORQUESTRA / "orquestra" / "motor" / "atalho.py").read_text(encoding="utf-8"),
+                         encoding="utf-8")
+        dados = Path(tempfile.mkdtemp())
+        (dados / "instalacao.json").write_text("{", encoding="utf-8")
+        ambiente = {**os.environ, "ORQUESTRA": "", "ORQUESTRA_DADOS": str(dados)}
+        resultado = subprocess.run([sys.executable, str(fluxo), "x"], env=ambiente, capture_output=True, text=True,
+                                   encoding="utf-8")
+        self.assertEqual(resultado.returncode, 1)
+        self.assertIn("Não achei o Orquestra", resultado.stderr)
 
 
 if __name__ == "__main__":

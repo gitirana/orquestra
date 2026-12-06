@@ -1,6 +1,6 @@
 ---
 name: delegar
-description: Delega uma tarefa simples do Orquestra a um executor mais barato (Antigravity, Codex, Haiku, Sonnet) pelo motor scripts/ia/fluxo.py, com fallback por cota e registro em .ai/logs/fluxo.jsonl. Use quando o pedido for texto (commit, PR, changelog, notas), revisão do diff, ajuste pequeno e totalmente especificado, ou quando o autor disser "delega isso".
+description: Delega uma tarefa simples do Orquestra a um executor mais barato (Antigravity, Codex, Haiku, Sonnet) pelo motor único (atalho scripts/ia/fluxo.py), com fallback por cota e registro em .ai/logs/fluxo.jsonl. Use quando o pedido for texto (commit, PR, changelog, notas), revisão do diff, ajuste pequeno e totalmente especificado, ou quando o autor disser "delega isso".
 argument-hint: <ação> [argumentos]
 allowed-tools: Bash(python scripts/ia/fluxo.py*), Bash(git diff*), Bash(git status*)
 ---
@@ -35,6 +35,7 @@ python scripts/ia/fluxo.py <ação> [argumentos]
 - `--executor <nome>` força um executor e desliga o fallback (quando o autor disser "usa o codex", por exemplo).
 - `python scripts/ia/fluxo.py rotas` lista as ações; `uso` resume o log.
 - Saídas: texto em `.ai/texto/`, revisão em `.ai/revisao/revisao.md`.
+- Os executores ficam na chave `executores` do `scripts/ia/rotas.json`; o `fluxo.py` só chama o motor em `orquestra/motor/`.
 - Rode em segundo plano o que pode passar de 2 minutos (agy, codex).
 
 Para os subagentes, registre ao final: `python scripts/ia/fluxo.py registrar <explorar|verificar> <explorador|verificador> <ok|falhou> [segundos]`.

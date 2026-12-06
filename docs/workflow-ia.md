@@ -24,7 +24,7 @@ A ordem põe primeiro quem gasta cota fora do plano do Claude (Antigravity e Cod
 
 ## O motor
 
-As delegações externas passam pelo `scripts/ia/fluxo.py`, o mesmo formato de workflow do Buffd. Por isso a aba Fluxo do próprio Orquestra mostra e edita estas rotas, se o Orquestra estiver cadastrado nele com `scripts/ia/rotas.json`.
+As delegações externas passam pelo `scripts/ia/fluxo.py`, um atalho para o motor único em `orquestra/motor/` (o mesmo que roda as rotas do Buffd). As rotas e os executores ficam em `scripts/ia/rotas.json`, e a aba Fluxo do próprio Orquestra mostra e edita esse arquivo, se o Orquestra estiver cadastrado nele.
 
 ```powershell
 python scripts/ia/fluxo.py rotas

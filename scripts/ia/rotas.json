@@ -128,5 +128,77 @@
         }
       ]
     }
+  },
+  "executores": {
+    "agy": {
+      "comando": [
+        "agy",
+        "-p",
+        "--input-format",
+        "text",
+        "--add-dir",
+        ".",
+        "--dangerously-skip-permissions",
+        "--print-timeout",
+        "20m"
+      ],
+      "stdin": true
+    },
+    "codex": {
+      "comando": [
+        "codex",
+        "exec",
+        "--full-auto",
+        "-"
+      ],
+      "stdin": true
+    },
+    "codex-leitura": {
+      "comando": [
+        "codex",
+        "exec",
+        "--sandbox",
+        "read-only",
+        "-"
+      ],
+      "stdin": true
+    },
+    "redator": {
+      "comando": [
+        "claude",
+        "-p",
+        "--agent",
+        "redator",
+        "--model",
+        "haiku",
+        "--allowedTools",
+        "Read Grep Glob"
+      ],
+      "stdin": true
+    },
+    "sonnet-leitura": {
+      "comando": [
+        "claude",
+        "-p",
+        "--model",
+        "sonnet",
+        "--allowedTools",
+        "Read Grep Glob"
+      ],
+      "stdin": true
+    },
+    "sonnet": {
+      "comando": [
+        "claude",
+        "-p",
+        "--model",
+        "sonnet",
+        "--permission-mode",
+        "acceptEdits",
+        "--allowedTools",
+        "Read Edit Write Grep Glob Bash(python -m unittest*) Bash(git diff*) Bash(git status*)"
+      ],
+      "stdin": true
+    }
   }
 }

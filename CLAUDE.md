@@ -15,7 +15,7 @@ Orquestra: painel local que gerencia projetos e orquestra agentes de IA (Claude 
 
 ## Delegação
 
-O Opus é o agente principal e decide sozinho, a cada pedido, se delega. As delegações externas passam pelo motor `scripts/ia/fluxo.py` (ver a skill `delegar`).
+O Opus é o agente principal e decide sozinho, a cada pedido, se delega. As delegações externas passam pelo motor único `orquestra/motor/`, chamado pelo atalho `scripts/ia/fluxo.py` (ver a skill `delegar`).
 
 | Tipo de pedido | Executor (em ordem) | Como |
 | --- | --- | --- |

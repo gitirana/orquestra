@@ -32,6 +32,13 @@ def ler(projeto):
 
 
 def executores(projeto):
+    definidos = (ler(projeto) or {}).get("executores")
+    if definidos:
+        return [_resumir(nome, d.get("comando", []), d.get("interativo")) for nome, d in definidos.items()]
+    return _executores_legados(projeto)
+
+
+def _executores_legados(projeto):
     arquivo = _arquivo_fluxo(projeto)
     if not arquivo.is_file():
         return []
@@ -48,11 +55,15 @@ def _descrever(nome, valor):
     if isinstance(valor, ast.Dict):
         campos = {k.value: v for k, v in zip(valor.keys, valor.values) if isinstance(k, ast.Constant)}
     partes = [p.value if isinstance(p, ast.Constant) else None for p in getattr(campos.get("comando"), "elts", [])]
+    interativo = isinstance(campos.get("interativo"), ast.Constant) and campos["interativo"].value
+    return _resumir(nome, partes, interativo)
+
+
+def _resumir(nome, partes, interativo):
     modelo = None
     if "--model" in partes and partes.index("--model") + 1 < len(partes):
         modelo = partes[partes.index("--model") + 1]
-    interativo = isinstance(campos.get("interativo"), ast.Constant) and bool(campos["interativo"].value)
-    return {"nome": nome, "cli": partes[0] if partes else None, "modelo": modelo, "interativo": interativo}
+    return {"nome": nome, "cli": partes[0] if partes else None, "modelo": modelo, "interativo": bool(interativo)}
 
 
 def _abre_terminal(rotas, nome, interativos, visitados=frozenset()):
