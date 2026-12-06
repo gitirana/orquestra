@@ -36,11 +36,15 @@ function renderUso() {
     ${tabelaFluxo(estado.fluxo?.uso || [])}`;
 }
 
+export function renderPaginaUsoGeral() {
+  $("#principal").innerHTML = `<header class="cabecalho"><div><h1>Uso geral</h1><div class="sub">Todas as delegações feitas pelo app, em todos os projetos</div></div></header><br>${tabelaUso(estado.usoGeral || [])}`;
+}
+
 async function renderUsoGeral() {
   trocarProjeto(null);
   renderLateral();
-  const uso = await api("/api/uso");
-  $("#principal").innerHTML = `<header class="cabecalho"><div><h1>Uso geral</h1><div class="sub">Todas as delegações feitas pelo app, em todos os projetos</div></div></header><br>${tabelaUso(uso)}`;
+  estado.usoGeral = await api("/api/uso");
+  renderPaginaUsoGeral();
 }
 
 export const ABA_USO = { id: "uso", rotulo: "Uso", carregar, render: renderUso };

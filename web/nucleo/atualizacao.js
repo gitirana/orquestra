@@ -1,6 +1,7 @@
 import { api } from "./api.js";
 import { $, $$ } from "./dom.js";
 import { estado } from "./estado.js";
+import { renderPaginaUsoGeral } from "../abas/uso.js";
 import { atualizarAbaAtual, renderLateral } from "./navegacao.js";
 
 const INTERVALO_ATUALIZACAO = 5000;
@@ -45,8 +46,24 @@ export function marcarAtualizacao() {
   if (alvo) alvo.textContent = `atualizado às ${estado.atualizadoEm.toLocaleTimeString("pt-BR")}`;
 }
 
+async function atualizarUsoGeral() {
+  const uso = await api("/api/uso");
+  if (estado.atual || !estado.usoGeral || JSON.stringify(uso) === JSON.stringify(estado.usoGeral)) return;
+  estado.usoGeral = uso;
+  if (!emEdicao()) renderPaginaUsoGeral();
+}
+
 export async function atualizarEmSegundoPlano() {
   const id = estado.atual;
+  if (!id && estado.usoGeral && !document.hidden && !emAndamento) {
+    emAndamento = true;
+    try {
+      await atualizarUsoGeral();
+    } finally {
+      emAndamento = false;
+    }
+    return;
+  }
   if (!id || document.hidden || emAndamento || !$("#conteudo")) return;
   emAndamento = true;
   try {

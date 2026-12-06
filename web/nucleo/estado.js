@@ -12,6 +12,7 @@ function estadoDoProjeto() {
     buscaDocumentacao: "",
     resumos: null,
     uso: null,
+    usoGeral: null,
     alvoFluxo: "",
     progresso: {},
     filtroIssues: { ...FILTRO_ISSUES_PADRAO },
