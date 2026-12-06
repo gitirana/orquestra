@@ -1,18 +1,11 @@
-import { api } from "../nucleo/api.js";
 import { $, esc } from "../nucleo/dom.js";
 import { estado } from "../nucleo/estado.js";
 import { tempoRelativo } from "../nucleo/formato.js";
+import { GITHUB_VAZIO, carregarGithub } from "../nucleo/github.js";
 import { linkExterno } from "../componentes/links.js";
 import { responsavel } from "../componentes/responsavel.js";
-import { contagemIssues, filtrosIssues, listaIssues } from "./issues.js";
 
 const REVISAO = { APPROVED: ["aprovado", "ok"], CHANGES_REQUESTED: ["mudanças pedidas", "falhou"], REVIEW_REQUIRED: ["aguardando revisão", "pendente"] };
-const GITHUB_VAZIO = { prs: [], issues: [], erros: [] };
-
-function carregar(id, forcar) {
-  if (estado.github && !forcar) return null;
-  return api(`/api/projetos/${id}/github${forcar ? "?forcar=1" : ""}`).then((g) => (estado.github = g));
-}
 
 function cartaoPr(pr) {
   const [revisao, classe] = REVISAO[pr.revisao] || [pr.revisao ? pr.revisao.toLowerCase() : "", ""];
@@ -36,34 +29,16 @@ function cartaoPr(pr) {
     </div>`;
 }
 
-const vazio = (texto) => `<div class="vazio">${texto}</div>`;
-
-function focoAtual() {
-  const campo = document.activeElement?.dataset?.filtro;
-  return { campo, cursor: campo === "busca" ? document.activeElement.selectionStart : null };
-}
-
-function restaurarFoco({ campo, cursor }) {
-  if (!campo) return;
-  const elemento = $(`[data-filtro="${campo}"]`);
-  elemento?.focus();
-  if (cursor !== null && elemento) elemento.setSelectionRange(cursor, cursor);
-}
-
-export function renderVisao() {
+export function renderPrs() {
   const g = estado.github || GITHUB_VAZIO;
-  const foco = focoAtual();
   $("#conteudo").innerHTML = `
     <div class="barra">
       <span>${g.atualizado ? `GitHub atualizado ${tempoRelativo(g.atualizado)} · cache de 1 min` : ""}</span>
       <button class="mini" data-acao="atualizar">Atualizar</button>
     </div>
     ${g.erros.length ? `<div class="erros">${g.erros.map(esc).join("<br>")}</div>` : ""}
-    <div class="colunas">
-      <div><h2>Pull requests abertos <span class="contador">${g.prs.length}</span></h2>${g.prs.map(cartaoPr).join("") || vazio("Nenhum PR aberto")}</div>
-      <div><h2>Issues abertas <span class="contador" id="contador-issues">${contagemIssues(g.issues)}</span></h2>${g.issues.length ? filtrosIssues(g.issues) : ""}<div id="lista-issues">${listaIssues(g.issues)}</div></div>
-    </div>`;
-  restaurarFoco(foco);
+    <h2>Pull requests abertos <span class="contador">${g.prs.length}</span></h2>
+    ${g.prs.map(cartaoPr).join("") || `<div class="vazio">Nenhum PR aberto</div>`}`;
 }
 
-export const ABA_VISAO = { id: "visao", rotulo: "Visão geral", carregar, render: renderVisao };
+export const ABA_PRS = { id: "prs", rotulo: "Pull requests", carregar: carregarGithub, render: renderPrs };
