@@ -3,7 +3,7 @@ import threading
 
 from .. import erros, processos
 from ..motor import Projeto
-from . import historico
+from . import diario, historico
 from .cadeia import montar_cadeia, montar_comando
 from .executor import aguardar_terminal, rodar_agente, rodar_comando
 from .modelo import RODANDO, TIPO_AGENTE, TIPO_FLUXO, Execucao, FalhaExecucao, SemExecutor
@@ -26,10 +26,25 @@ def _ativa(identificador):
         return _ativas.get(identificador)
 
 
-def _disparar(execucao, alvo, *argumentos):
+def _acompanhar(execucao, alvo, argumentos):
+    try:
+        alvo(execucao, *argumentos)
+    finally:
+        with _trava:
+            _ativas.pop(execucao.id, None)
+
+
+def _disparar(execucao, alvo, *argumentos, registrado=False):
     with _trava:
+        if not registrado:
+            diario.iniciar(execucao)
         _ativas[execucao.id] = execucao
-    threading.Thread(target=alvo, args=(execucao, *argumentos), daemon=True).start()
+    try:
+        threading.Thread(target=_acompanhar, args=(execucao, alvo, argumentos), daemon=True).start()
+    except RuntimeError:
+        with _trava:
+            _ativas.pop(execucao.id, None)
+        raise
     return execucao.resumo()
 
 
@@ -59,13 +74,18 @@ def iniciar_rota(projeto, titulo, acao, argumentos, simular):
 
 
 def iniciar_terminal(projeto, titulo, acao, argumentos, comando):
-    linha, processo = processos.iniciar_terminal(comando, projeto["caminho"])
     execucao = Execucao(projeto, titulo, _alvo_do_fluxo(argumentos), TIPO_FLUXO, acao=acao)
     execucao.agente = "terminal"
+    diario.iniciar(execucao)
+    try:
+        linha, processo = processos.iniciar_terminal(comando, projeto["caminho"])
+    except (ValueError, OSError):
+        diario.concluir(execucao.id)
+        raise
     execucao.processo = processo
     execucao.escrever("$ " + linha)
     execucao.escrever("Sessão aberta numa janela de terminal. Esta execução termina quando a janela fechar.")
-    return {**_disparar(execucao, aguardar_terminal), "linha": linha}
+    return {**_disparar(execucao, aguardar_terminal, registrado=True), "linha": linha}
 
 
 def em_andamento(projeto_id, acao, alvo):
@@ -89,7 +109,8 @@ def cancelar(identificador):
 def listar(projeto=None, limite=LIMITE_LISTAGEM):
     with _trava:
         atuais = {e.id: e.resumo() for e in _ativas.values()}
-    todos = {r["id"]: r for r in historico.registros()}
+    todos = {r["id"]: r for r in diario.pendentes(projeto, limite=limite)}
+    todos.update((r["id"], r) for r in historico.registros())
     todos.update(atuais)
     lista = [r for r in todos.values() if not projeto or r["projeto"] == projeto]
     return sorted(lista, key=lambda r: r["inicio"], reverse=True)[:limite]
@@ -102,6 +123,10 @@ def detalhe(identificador, desde=0):
         return {**execucao.resumo(), "linhas": execucao.linhas_desde(desde), "proximo": execucao.proximo}
     resumo = historico.registro(identificador)
     if not resumo:
+        pendentes = diario.pendentes(identificador=identificador)
+        if pendentes:
+            aviso = "Não há registro de conclusão. Confira o processo e o diretório antes de repetir a tarefa."
+            return {**pendentes[0], "linhas": [aviso][desde:], "proximo": 1}
         raise erros.NaoEncontrado("Execução não encontrada")
     linhas = historico.linhas_do_log(identificador)
     return {**resumo, "linhas": linhas[desde:], "proximo": len(linhas)}

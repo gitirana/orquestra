@@ -5,7 +5,7 @@ from .. import agentes, processos, resumos
 from ..motor.cota import sem_cota
 from ..motor.entrega import PELO_STDIN, entregar
 from ..motor.interpretador import interpretar
-from . import historico
+from . import diario, historico
 from .cadeia import montar_comando
 from .modelo import ERRO, OK, PULADO, RODANDO, SEM_EXECUTOR, TIPO_AGENTE, FalhaExecucao, SemExecutor
 
@@ -122,3 +122,4 @@ def finalizar(execucao, status):
     _registrar_resumo(execucao, registro)
     historico.gravar(registro, execucao.linhas)
     execucao.encerrar(registro)
+    diario.concluir(execucao.id)
