@@ -19,6 +19,7 @@ export function resumoUso(uso) {
 }
 
 const STATUS_EXECUCAO = {
+  pendente: ["revisão pendente", "alerta"],
   rodando: ["rodando", "info"],
   ok: ["concluída", "ok"],
   erro: ["falhou", "erro"],
@@ -100,7 +101,7 @@ export async function acompanharRodando() {
   if (!rodando().length) return;
   estado.execucoes = await api(`/api/execucoes?projeto=${estado.atual}`);
   renderLateral();
-  if (abaGithubAberta() && estado.github) renderAbaAtual();
+  if (estado.aba === "central" || (abaGithubAberta() && estado.github)) renderAbaAtual();
   if (estado.aba === "execucoes" && aberta?.status === "rodando" && !rodando().some((e) => e.id === estado.aberta)) renderExecucoes();
 }
 

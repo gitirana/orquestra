@@ -25,7 +25,7 @@ export const estado = {
   agentes: {},
   tarefas: {},
   atual: null,
-  aba: "issues",
+  aba: "central",
   execucoes: [],
   cursor: 0,
   ...estadoDoProjeto(),

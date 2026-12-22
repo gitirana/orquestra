@@ -1,5 +1,7 @@
 # orquestra
 
+A **Central** filtra as execuções por projeto e exibe decisões de revisão. Consulte o [guia de revisão supervisionada](docs/revisao-supervisionada.md) para testar o piloto opcional.
+
 Painel local para gerenciar projetos e orquestrar os agentes de IA de cada fase do workflow (Claude Code, Antigravity CLI, Codex CLI), com foco em gastar o mínimo de tokens.
 
 - **Projetos:** pasta local, repositório, GitHub Project, links (Figma, deploy, docs...) e ferramentas usadas.

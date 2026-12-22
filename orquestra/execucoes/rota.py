@@ -1,3 +1,4 @@
+from ..motor.revisao import RevisaoPendente
 from .. import cerebro, resumos
 from ..motor import Cancelada, Console, Motor, Parada
 from .executor import finalizar
@@ -52,6 +53,9 @@ def rodar_rota(execucao, projeto, acao, argumentos, simular):
         status = OK
     except Cancelada:
         status = ERRO
+    except RevisaoPendente as motivo:
+        execucao.escrever(str(motivo))
+        status = "pendente"
     except Parada as motivo:
         execucao.escrever(f"✖ {motivo}")
         status = ERRO

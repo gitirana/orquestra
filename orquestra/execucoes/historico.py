@@ -1,4 +1,5 @@
 import json
+from collections import deque
 
 from .. import armazenamento
 
@@ -26,7 +27,9 @@ def registros():
     if not arquivo.exists():
         return []
     resultado = []
-    for linha in arquivo.read_text(encoding="utf-8", errors="replace").splitlines()[-LIMITE_REGISTROS:]:
+    with arquivo.open(encoding="utf-8", errors="replace") as fonte:
+        recentes = deque(fonte, maxlen=LIMITE_REGISTROS)
+    for linha in recentes:
         try:
             resultado.append(json.loads(linha))
         except json.JSONDecodeError:

@@ -1,3 +1,4 @@
+import { ABA_CENTRAL, ACOES_CENTRAL } from "./abas/central.js";
 import { tentar } from "./nucleo/aviso.js";
 import { iniciarAtualizacaoAutomatica } from "./nucleo/atualizacao.js";
 import { ACOES_NAVEGACAO, aoClicarFora, aoTeclarMenu, carregarEstado, configurarAbas } from "./nucleo/navegacao.js";
@@ -19,6 +20,7 @@ import { ACOES_PROJETO } from "./dialogos/projeto.js";
 const INTERVALO_ACOMPANHAMENTO = 1500;
 
 const ACOES = {
+  ...ACOES_CENTRAL,
   ...ACOES_NAVEGACAO,
   ...ACOES_DIALOGO,
   ...ACOES_ISSUES,
@@ -44,8 +46,24 @@ function aoClicar(evento) {
   tentar(acao)(alvo.dataset, alvo);
 }
 
-configurarAbas([ABA_ISSUES, ABA_PRS, ABA_DOCUMENTACAO, ABA_CEREBRO, ABA_FLUXO, ABA_EXECUCOES, ABA_USO]);
+configurarAbas([ABA_CENTRAL, ABA_ISSUES, ABA_PRS, ABA_DOCUMENTACAO, ABA_CEREBRO, ABA_FLUXO, ABA_EXECUCOES, ABA_USO]);
 
+const menu = document.querySelector("#menu-movel");
+
+function abrirMenu(aberto) {
+  menu.setAttribute("aria-expanded", String(aberto));
+}
+
+menu.addEventListener("click", () => abrirMenu(menu.getAttribute("aria-expanded") !== "true"));
+document.addEventListener("keydown", evento => {
+  if (evento.key === "Escape" && menu.getAttribute("aria-expanded") === "true") {
+    abrirMenu(false);
+    menu.focus();
+  }
+});
+document.addEventListener("click", evento => {
+  if (evento.target.closest("[data-acao]")) abrirMenu(false);
+});
 document.addEventListener("click", aoClicar);
 document.addEventListener("click", aoClicarFora);
 document.addEventListener("keydown", aoTeclarMenu);

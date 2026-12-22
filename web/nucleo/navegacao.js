@@ -36,6 +36,7 @@ export async function carregarEstado() {
 }
 
 export function renderLateral() {
+  $("#menu-movel").textContent = (projetoAtual()?.nome || "Projetos") + " ▾";
   $("#lista-projetos").innerHTML = estado.projetos
     .map((p) => {
       const ativos = rodando().filter((e) => e.projeto === p.id).length;

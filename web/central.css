@@ -1,0 +1,63 @@
+:root {
+  --fundo:#101416; --painel:#171d20; --painel-2:#20292c; --borda:#303b40;
+  --texto:#f1f5f4; --suave:#a2b2b6; --acento:#acf4cb; --acento-2:#95dfb6;
+  --ok:#86eaba; --alerta:#ffc383; --erro:#ff9799; --raio:12px;
+}
+body { grid-template-columns:224px minmax(0,1fr) }
+#lateral { background:#12181a; padding:26px 16px }
+.marca { letter-spacing:-.7px; gap:11px; font-size:20px; margin:0 5px 30px }
+.item-projeto.ativo { background:#233731; color:var(--acento) }
+.primario,.primario:hover { color:#102921; font-weight:650 }
+.aba:hover { color:var(--texto) }
+.abas { overflow:auto; flex-wrap:nowrap }
+.aba { white-space:nowrap; padding:14px }
+:focus-visible { outline:2px solid var(--acento); outline-offset:2px }
+.central { margin:32px auto; max-width:1200px }
+.cab-central { display:flex; justify-content:space-between; align-items:center; gap:10px }
+.cab-central h1 { font-size:28px; letter-spacing:-1px }
+.contadores { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:24px 0 }
+.contadores button { background:var(--painel); text-align:left; display:grid; gap:14px; padding:18px; color:var(--suave); border-radius:14px; border:1px solid var(--borda) }
+.contadores b { font:500 30px/1.1 ui-monospace,monospace; color:var(--texto) }
+.contadores button:nth-child(2) b { color:var(--alerta) }
+.contadores button:nth-child(3) b { color:#90c7fe }
+.contadores button:hover,.contadores button[aria-pressed=true] { background:#1b302a; border-color:#6cba95; color:var(--acento) }
+.fila { background:var(--painel); border:1px solid var(--borda); border-radius:14px; margin-bottom:14px }
+.sessao { --cor:var(--suave); padding:4px 12px }
+.sessao + .sessao { border-top:1px solid var(--borda) }
+.sessao.curso { --cor:#90c7fe }
+.sessao.atencao { --cor:var(--alerta) }
+.sessao button { display:grid; grid-template-columns:10px 1fr auto auto 16px; width:100%; text-align:left; align-items:center; gap:18px; border:0; padding:16px 10px; background:transparent; overflow-wrap:anywhere; white-space:normal }
+.sessao button:hover { background:var(--painel-2) }
+.sessao small { display:block; color:var(--suave); margin-top:5px }
+.sessao strong { color:var(--cor); font-size:12px; font-weight:600 }
+.luz { width:8px; height:8px; background:var(--cor); border-radius:50% }
+.sessao .tempo { color:var(--suave); font:12px monospace }
+.sessao details { margin:0 10px 14px 38px; color:var(--suave); font-size:13px; overflow-wrap:anywhere }
+.sessao summary { cursor:pointer }
+@media(max-width:850px) {
+  body { display:block; height:auto }
+  #lateral { padding:14px; display:flex; flex-flow:row wrap; align-items:center }
+  .marca { margin:0 14px 0 0 }
+  #lateral .secao-titulo { display:none }
+  #lista-projetos,.rodape-lateral { display:flex; flex-direction:row; flex-wrap:wrap; margin:0 }
+  #lateral .largo { width:auto }
+  #principal { padding:16px; overflow:visible }
+  .contadores { grid-template-columns:1fr 1fr }
+  .sessao button { grid-template-columns:8px 1fr auto; gap:10px }
+  .sessao .tempo,.sessao button>span:last-child { display:none }
+}
+#opcoes-projeto { display:contents }
+#menu-movel { display:none }
+.sessao.fim:has(details) { --cor:var(--ok) }
+@media(max-width:850px) {
+  #menu-movel { display:block; margin-left:auto; color:var(--acento); max-width:45%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+  #menu-movel[aria-expanded=false] + #opcoes-projeto { display:none }
+  #opcoes-projeto { display:grid; width:100%; gap:8px }
+  .cabecalho { flex-wrap:wrap; overflow-wrap:anywhere }
+  .cab-central h1 { font-size:23px }
+  .cab-central p { font-size:12px }
+  .cab-central .primario { white-space:nowrap }
+  .sessao button { font-size:13px }
+  .aba { padding:10px }
+  .central { margin-top:22px }
+}
