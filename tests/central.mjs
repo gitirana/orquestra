@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { ABA_CENTRAL, ACOES_CENTRAL } from "../web/abas/central.js";
+import { ABA_CENTRAL, ACOES_CENTRAL, buscarNaFila } from "../web/abas/central.js";
 import { estado } from "../web/nucleo/estado.js";
 
 const alvo = {querySelectorAll: () => [], contains: () => false};
@@ -22,3 +22,11 @@ assert.equal(total(),1);
 assert.match(alvo.innerHTML,/&lt;erro&gt;/);
 assert.match(alvo.innerHTML,/Corrigir/);
 assert.doesNotMatch(alvo.innerHTML,/<nome>|outro/);
+ACOES_CENTRAL["limpar-central"]();
+assert.match(alvo.innerHTML,/Corrigir/);
+estado.execucoes.push({id:"79", inicio:22, titulo:"Autenticação", projeto:"a", agente:"Claude", status:"sem confirmação", alvo:{numero:96}});
+for (const value of ["autenticacao", "claude", "#96"]) {
+  buscarNaFila({target:{id:"busca-fila", value}});
+  assert.equal(total(),1);
+  assert.match(alvo.innerHTML,/Sem confirmação/);
+}

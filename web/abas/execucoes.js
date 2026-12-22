@@ -19,6 +19,7 @@ export function resumoUso(uso) {
 }
 
 const STATUS_EXECUCAO = {
+  "sem confirmação": ["sem confirmação", "alerta"],
   pendente: ["revisão pendente", "alerta"],
   rodando: ["rodando", "info"],
   ok: ["concluída", "ok"],

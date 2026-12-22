@@ -1,10 +1,18 @@
 # Revisão supervisionada
 
-[Abrir o design no Figma](https://www.figma.com/design/zRCfkLHPUveUha4OBHhtIF/Orquestra?node-id=1-2) · Os registros mostrados nos três quadros são ilustrativos.
+[Abrir o design no Figma](https://www.figma.com/design/zRCfkLHPUveUha4OBHhtIF/Orquestra?node-id=4-3) · Os registros mostrados nos três quadros são ilustrativos.
 
 ## Operação
 
-A Central abre com o projeto selecionado. Ela agrupa execuções em Exigem atenção, Em curso e Encerradas. Abra o motivo para conferir achados ou selecione a linha para consultar o log. A contagem considera execuções recentes, inclusive tentativas antigas. A tela mostra 30 registros por vez. A leitura do histórico mantém apenas as últimas 2.000 linhas na fila de entrada.
+A **Fila de trabalho** reúne as 100 execuções mais recentes do projeto em blocos de 30. Pendências aparecem antes das tarefas em curso e do histórico. Em cada grupo, a execução mais recente vem primeiro. Os números representam tentativas, portanto uma nova aprovação não apaga uma falha anterior.
+
+Busque por título, agente, ação, ID, motivo ou número da issue, como `#96`. A busca ignora acentos e maiúsculas. Abra o motivo para conferir os arquivos e linhas ou selecione a tarefa para consultar o log. Os filtros respeitam a busca. Trocar de projeto limpa a seleção.
+
+## Após uma interrupção
+
+O painel grava um resumo em `estado.sqlite3` na pasta de dados do Orquestra antes de iniciar o trabalho. O resumo inclui projeto, título, alvo, horário e executor inicial. Não contém o prompt nem o log completo. A conclusão é gravada em `execucoes.jsonl` antes da remoção da entrada temporária. Se ambos existirem, a conclusão encontrada no histórico prevalece.
+
+**Sem confirmação** indica uma entrada sem conclusão conhecida e sem processo acompanhado por esta instância. Outro painel pode estar acompanhando o trabalho. Confira o terminal, a branch e o diff antes de repetir qualquer ação. O painel não reinicia o processo. O registro pendente permanece no banco se a execução nunca terminar. O histórico carregado considera até 2.000 linhas. A execução direta pela CLI permanece fora desse controle.
 
 ## Piloto local
 
@@ -35,4 +43,4 @@ Limites de 64 mil caracteres na resposta, 500 no motivo e 15 achados. Cada achad
 
 ## Próximas decisões
 
-Vincular resultados ao SHA e ao executor, registrar transições em SQLite e isolar alterações por worktree antes de habilitar correção automática. Exigir revisão independente e CI verde. No Buffd, criar uma rota separada para o diff do PR 96. Comparar tempo até a decisão, intervenções e regressões no mesmo commit.
+Vincular resultados ao SHA e ao executor, estender o registro de início e fim para transições por etapa e isolar alterações por worktree antes de habilitar correção automática. Exigir revisão independente e CI verde. No Buffd, criar uma rota separada para o diff do PR 96. Comparar tempo até a decisão, intervenções e regressões no mesmo commit.

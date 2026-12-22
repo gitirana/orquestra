@@ -1,63 +1,86 @@
 :root {
-  --fundo:#101416; --painel:#171d20; --painel-2:#20292c; --borda:#303b40;
-  --texto:#f1f5f4; --suave:#a2b2b6; --acento:#acf4cb; --acento-2:#95dfb6;
-  --ok:#86eaba; --alerta:#ffc383; --erro:#ff9799; --raio:12px;
+  color-scheme:light;
+  --fundo:#fcfbf8; --painel:#f5f4ef; --painel-2:#eeede7; --borda:#deddd6;
+  --texto:#252522; --suave:#66665e; --acento:#a93418; --acento-2:#282824;
+  --ok:#256249; --alerta:#905716; --erro:#ad331b; --raio:5px;
+  font-family:Inter,"Segoe UI",system-ui,sans-serif;
 }
-body { grid-template-columns:224px minmax(0,1fr) }
-#lateral { background:#12181a; padding:26px 16px }
-.marca { letter-spacing:-.7px; gap:11px; font-size:20px; margin:0 5px 30px }
-.item-projeto.ativo { background:#233731; color:var(--acento) }
-.primario,.primario:hover { color:#102921; font-weight:650 }
-.aba:hover { color:var(--texto) }
-.abas { overflow:auto; flex-wrap:nowrap }
-.aba { white-space:nowrap; padding:14px }
+body { grid-template-columns:214px minmax(0,1fr); font-size:13px }
+#principal { padding:28px clamp(20px,3vw,56px) 48px }
+#lateral { background:#efeee8; padding:26px 14px }
+.marca { letter-spacing:-.8px; gap:9px; font:600 24px Georgia,serif; margin:0 6px 32px }
+.item-projeto.ativo { background:#deddd5; color:var(--texto); font-weight:600 }
+.item-projeto,.primario,button,.botao,input,select,textarea { border-radius:5px }
+.primario,.destaque,.primario:hover,.destaque:hover { background:#292925; border-color:#292925; color:white; font-weight:550; box-shadow:none }
+.primario:hover,.destaque:hover { background:#45453f }
+.botao-interno:hover { background:var(--painel-2) }
+#aviso.erro { color:var(--erro); background:#fff5ee }
+.cabecalho h1 { font-size:17px; letter-spacing:-.35px }
+.cabecalho .sub { font:12px ui-monospace,monospace; margin-top:5px }
+.abas { overflow:auto; flex-wrap:nowrap; gap:22px; margin-top:18px }
+.aba { white-space:nowrap; padding:10px 0; border-radius:0 }
+.aba.ativa,.aba:hover { color:var(--texto); border-bottom-color:var(--acento) }
 :focus-visible { outline:2px solid var(--acento); outline-offset:2px }
-.central { margin:32px auto; max-width:1200px }
-.cab-central { display:flex; justify-content:space-between; align-items:center; gap:10px }
-.cab-central h1 { font-size:28px; letter-spacing:-1px }
-.contadores { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:24px 0 }
-.contadores button { background:var(--painel); text-align:left; display:grid; gap:14px; padding:18px; color:var(--suave); border-radius:14px; border:1px solid var(--borda) }
-.contadores b { font:500 30px/1.1 ui-monospace,monospace; color:var(--texto) }
-.contadores button:nth-child(2) b { color:var(--alerta) }
-.contadores button:nth-child(3) b { color:#90c7fe }
-.contadores button:hover,.contadores button[aria-pressed=true] { background:#1b302a; border-color:#6cba95; color:var(--acento) }
-.fila { background:var(--painel); border:1px solid var(--borda); border-radius:14px; margin-bottom:14px }
-.sessao { --cor:var(--suave); padding:4px 12px }
-.sessao + .sessao { border-top:1px solid var(--borda) }
-.sessao.curso { --cor:#90c7fe }
-.sessao.atencao { --cor:var(--alerta) }
-.sessao button { display:grid; grid-template-columns:10px 1fr auto auto 16px; width:100%; text-align:left; align-items:center; gap:18px; border:0; padding:16px 10px; background:transparent; overflow-wrap:anywhere; white-space:normal }
-.sessao button:hover { background:var(--painel-2) }
-.sessao small { display:block; color:var(--suave); margin-top:5px }
-.sessao strong { color:var(--cor); font-size:12px; font-weight:600 }
-.luz { width:8px; height:8px; background:var(--cor); border-radius:50% }
-.sessao .tempo { color:var(--suave); font:12px monospace }
-.sessao details { margin:0 10px 14px 38px; color:var(--suave); font-size:13px; overflow-wrap:anywhere }
+.central { margin:36px auto; max-width:1500px }
+.cab-central,.ferramentas-fila { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap }
+.cab-central h1 { font:normal 36px/1.2 Georgia,serif; letter-spacing:-1.3px }
+.cab-central button { padding:9px 16px }
+.ferramentas-fila { margin:24px 0 14px }
+.filtros { display:flex; gap:5px; flex-wrap:wrap }
+.filtros button { background:none; color:var(--suave); padding:6px 9px; border:0; font-size:13px }
+.filtros button[aria-pressed=true],.filtros button:hover { background:#eae9e2; color:var(--texto) }
+.filtros span { font:12px ui-monospace,monospace; color:var(--suave) }
+#busca-fila { width:255px; background:#fff; font-size:13px }
+.fila { --estado:136px; margin-bottom:18px; border-top:1px solid #8a8980 }
+.colunas,.sessao button { display:grid; grid-template-columns:var(--estado) minmax(150px,1fr) minmax(90px,16%) 80px 86px; gap:10px; align-items:center; padding:0 12px }
+.colunas { height:36px; color:var(--suave); font-size:12px; border-bottom:1px solid var(--borda) }
+.sessao { border-bottom:1px solid var(--borda); --cor:var(--suave) }
+.sessao:hover { background:var(--painel) }
+.sessao.curso { --cor:#245e96 }
+.sessao.atencao { --cor:#ac3418; background:#fff2e9; box-shadow:inset 3px 0 #c5421d }
+.sessao.atencao:hover { background:#feebdd }
+.sessao button { width:100%; text-align:left; border:0; min-height:54px; padding-block:12px; background:none; overflow-wrap:anywhere; white-space:normal }
+.situacao { color:var(--cor); font-size:12px; font-weight:600; display:flex; align-items:center; gap:7px }
+.situacao::before { content:""; width:8px; height:8px; border:1.5px solid currentColor; border-radius:50%; flex:none }
+.atencao .situacao::before { border-radius:1px; background:currentColor; transform:rotate(45deg); width:6px; height:6px }
+.curso .situacao::before { border-right-style:dotted; border-width:2px }
+.assunto { font-weight:550; font-size:14px }
+.assunto code,.executor,.tempo,.quando { color:var(--suave); font-size:12px }
+.tempo,.quando,.colunas span:nth-last-child(-n+2) { text-align:right; font-variant-numeric:tabular-nums }
+.sessao details,.sessao .motivo { margin:-6px 15px 16px calc(var(--estado) + 22px); color:var(--suave); overflow-wrap:anywhere }
 .sessao summary { cursor:pointer }
-@media(max-width:850px) {
-  body { display:block; height:auto }
-  #lateral { padding:14px; display:flex; flex-flow:row wrap; align-items:center }
-  .marca { margin:0 14px 0 0 }
-  #lateral .secao-titulo { display:none }
-  #lista-projetos,.rodape-lateral { display:flex; flex-direction:row; flex-wrap:wrap; margin:0 }
-  #lateral .largo { width:auto }
-  #principal { padding:16px; overflow:visible }
-  .contadores { grid-template-columns:1fr 1fr }
-  .sessao button { grid-template-columns:8px 1fr auto; gap:10px }
-  .sessao .tempo,.sessao button>span:last-child { display:none }
-}
+.sessao details p { margin-top:10px }
+.sessao details code { color:var(--cor); margin-right:6px }
+.central .vazio { border:none; text-align:left; padding:40px 12px }
+.central .vazio button { margin-top:14px }
 #opcoes-projeto { display:contents }
 #menu-movel { display:none }
-.sessao.fim:has(details) { --cor:var(--ok) }
+@media(max-width:1000px) {
+  .fila { --estado:112px }
+  .colunas,.sessao button { grid-template-columns:var(--estado) 1fr 100px 80px }
+  .tempo,.colunas span:nth-child(4) { display:none }
+}
 @media(max-width:850px) {
-  #menu-movel { display:block; margin-left:auto; color:var(--acento); max-width:45%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+  body { display:block; height:auto }
+  #lateral { padding:14px; flex-flow:row wrap; align-items:center }
+  .marca { margin:0 }
+  #menu-movel { display:block; margin-left:auto; max-width:45%; overflow:hidden; text-overflow:ellipsis }
   #menu-movel[aria-expanded=false] + #opcoes-projeto { display:none }
   #opcoes-projeto { display:grid; width:100%; gap:8px }
+  #principal { padding:16px; overflow:visible }
   .cabecalho { flex-wrap:wrap; overflow-wrap:anywhere }
-  .cab-central h1 { font-size:23px }
-  .cab-central p { font-size:12px }
-  .cab-central .primario { white-space:nowrap }
-  .sessao button { font-size:13px }
-  .aba { padding:10px }
+  .cab-central h1 { font-size:28px }
   .central { margin-top:22px }
+}
+@media(max-width:640px) {
+  .colunas { display:none }
+  .sessao button { grid-template-columns:1fr auto; gap:7px; padding:15px 12px }
+  .assunto { grid-column:1/-1; grid-row:1 }
+  .executor { grid-column:1; grid-row:3 }
+  .quando { grid-row:2; grid-column:2 }
+  .sessao details,.sessao .motivo { margin:0 12px 14px }
+  .filtros { gap:2px }
+  .filtros button { padding:6px 5px; font-size:12px }
+  #busca-fila { width:100% }
+  .execucoes { grid-template-columns:1fr }
 }

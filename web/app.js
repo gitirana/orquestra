@@ -1,4 +1,4 @@
-import { ABA_CENTRAL, ACOES_CENTRAL } from "./abas/central.js";
+import { ABA_CENTRAL, ACOES_CENTRAL, buscarNaFila } from "./abas/central.js";
 import { tentar } from "./nucleo/aviso.js";
 import { iniciarAtualizacaoAutomatica } from "./nucleo/atualizacao.js";
 import { ACOES_NAVEGACAO, aoClicarFora, aoTeclarMenu, carregarEstado, configurarAbas } from "./nucleo/navegacao.js";
@@ -68,6 +68,7 @@ document.addEventListener("click", aoClicar);
 document.addEventListener("click", aoClicarFora);
 document.addEventListener("keydown", aoTeclarMenu);
 document.addEventListener("input", aoFiltrarIssues);
+document.addEventListener("input", buscarNaFila);
 document.addEventListener("input", aoFiltrarCerebro);
 document.addEventListener("input", aoFiltrarDocumentacao);
 document.addEventListener("change", aoMarcarCriterio);
