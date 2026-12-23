@@ -1,7 +1,7 @@
 import tempfile
 import time
 
-from .. import auditoria, erros, gh
+from .. import ambiente, auditoria, erros, gh
 from ..motor import Cancelada, SemCota, executores
 from ..motor.revisao import avaliar
 from . import diario, historico
@@ -101,6 +101,8 @@ def _revisar(item, indice, texto):
 
 def _executar(item, plano):
     item.escrever(f"{item.alvo['repositorio']} #{item.alvo['numero']} · {item.alvo['sha']}")
+    if item.auditoria["selecionadas"] and not item.cancelada:
+        ambiente.exigir_agentes()
     for indice in item.auditoria["selecionadas"]:
         if item.cancelada:
             raise Cancelada()
@@ -119,6 +121,10 @@ def _executar(item, plano):
 def rodar_auditoria(item, plano):
     try:
         status = _executar(item, plano)
+    except ambiente.Indisponivel as erro:
+        item.auditoria["revisao"] = {"decisao": "bloqueada", "motivo": str(erro), "achados": []}
+        item.escrever(str(erro))
+        status = "pendente"
     except erros.Conflito as erro:
         item.auditoria["revisao"] = {"decisao": "desatualizada", "motivo": str(erro), "achados": []}
         status = "pendente"

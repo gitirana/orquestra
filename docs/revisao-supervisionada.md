@@ -119,3 +119,11 @@ Cada parte enviada ao Claude, cada tentativa de correção e cada revisão indep
 Cada instância processa uma revisão ou correção por vez e aceita até três em espera, em ordem de chegada entre projetos. O mesmo PR do projeto não pode entrar duas vezes. Em **Agora**, use **Retirar da fila** para cancelar antes do início. Após uma queda, o painel preserva o resumo e não reinicia a fila.
 
 Ao atingir o limite, a tarefa fica pendente. Para revisões, confira o saldo e retome as partes restantes. Para correções, confira a pasta isolada e as evidências antes de pedir outra tentativa. Aumentar o teto não dispara uma tarefa interrompida.
+
+## Diagnóstico antes de revisar
+
+Na aba **Uso**, selecione **Verificar ambiente**. O painel consulta o acesso ao repositório com gh, as sessões locais de Claude e Codex e a existência de uma árvore de trabalho Git na pasta selecionada. Para o Buffd, também procura Flutter e Dart no PATH. Nenhuma chamada de modelo é feita. A resposta contém orientações fixas sem a saída bruta dos comandos. Repita a verificação após corrigir o ambiente.
+
+O diagnóstico não confirma cotas externas, acesso a um modelo específico, disponibilidade do banco nem a execução das suítes. Na hora de executar, o painel verifica a sessão do Claude antes da primeira parte ou proposta. Se a correção incluir revisão independente, também exige a sessão do Codex antes de gastar com a proposta. Uma tarefa bloqueada nessa etapa não debita o orçamento. A consolidação de partes já salvas dispensa agentes e ainda confere a versão no GitHub.
+
+A preferência por Sonnet ou Haiku fica no navegador por projeto. O padrão é Sonnet. Ao retomar, o painel mantém o modelo da execução anterior para preservar as partes reaproveitáveis. Correções continuam usando Sonnet.

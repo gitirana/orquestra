@@ -1,6 +1,6 @@
 import { api } from "../nucleo/api.js";
 import { $, $$, esc } from "../nucleo/dom.js";
-import { estado } from "../nucleo/estado.js";
+import { estado, modeloDeRevisao } from "../nucleo/estado.js";
 import { numero, plural } from "../nucleo/formato.js";
 import { abrirExecucao } from "../nucleo/navegacao.js";
 import { abrirDialogo, rodapeDialogo } from "../componentes/dialogo.js";
@@ -70,7 +70,7 @@ function configurar(form, plano, anterior) {
     for (const campo of campos) campo.checked = marcar && !campo.disabled;
     atualizar();
   };
-  form.elements.modelo.value = anterior?.agente === "claude:haiku" ? "haiku" : "sonnet";
+  form.elements.modelo.value = anterior?.agente === "claude:haiku" ? "haiku" : anterior ? "sonnet" : modeloDeRevisao(estado.atual);
   form.onchange = (evento) => ["parte", "parada"].includes(evento.target.name) ? atualizar() : reiniciar();
   reiniciar();
 }

@@ -1,4 +1,4 @@
-from .. import auditoria, cerebro, execucoes, github, resumos, tarefas
+from .. import ambiente, auditoria, cerebro, execucoes, github, resumos, tarefas
 from ..execucoes.validacao import opcoes
 from .roteador import inteiro_ou_nada, projeto_ou_404
 
@@ -87,6 +87,10 @@ def registrar(roteador):
     def editar_resumo(requisicao, identificador, execucao):
         projeto_ou_404(identificador)
         return resumos.editar(identificador, execucao, requisicao.corpo)
+
+    @roteador.rota("POST", r"/api/projetos/(\w+)/diagnostico")
+    def diagnosticar(requisicao, identificador):
+        return ambiente.diagnosticar(projeto_ou_404(identificador))
 
     orcamento = r"/api/projetos/(\w+)/orcamento"
 

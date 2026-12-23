@@ -29,7 +29,8 @@ class TesteAuditoria(unittest.TestCase):
         self.pr = {"number": 96, "state": "OPEN", "title": "Perfil", "url": "https://github.com/dono/repo/pull/96",
                    "headRefOid": "a" * 40, "baseRefOid": "b" * 40, "changedFiles": 2, "additions": 2, "deletions": 2}
         self.diff = diff("a", "á" * 12000) + diff("b", "!{literal}" + "x" * 22000)
-        for contexto in (patch.dict(os.environ, {"ORQUESTRA_DADOS": pasta.name}),
+        for contexto in (patch("orquestra.ambiente.exigir_agentes"),
+                         patch.dict(os.environ, {"ORQUESTRA_DADOS": pasta.name}),
                          patch.object(auditoria.gh, "consultar", return_value=self.pr),
                          patch.object(auditoria, "_baixar", return_value=self.diff)):
             contexto.start()
@@ -42,6 +43,15 @@ class TesteAuditoria(unittest.TestCase):
             item = execucoes.iniciar_auditoria(self.projeto, self.plano, self.pedido | campos)
             final = apoio.esperar(execucoes.detalhe, item["id"])
             return final, agente.call_count
+
+    def test_bloqueio_local_nao_gasta_chamada(self):
+        from orquestra import ambiente
+
+        with patch.object(ambiente, "exigir_agentes", side_effect=ambiente.Indisponivel("Confira o login")):
+            final, chamadas = self.rodar([])
+        self.assertEqual(chamadas, 0)
+        self.assertEqual(diario.orcamento("piloto")["claude"], 0)
+        self.assertEqual(final["auditoria"]["revisao"]["decisao"], "bloqueada")
 
     def test_orcamento_esgotado_permite_retomar_sem_repetir(self):
         diario.orcamento("piloto", definir=True, limite=1)

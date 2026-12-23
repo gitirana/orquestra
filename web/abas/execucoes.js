@@ -57,10 +57,11 @@ function evidencias(correcao) {
 }
 
 function explicacao(e) {
+  if (e.uso?.limite_atingido) return "Orçamento diário esgotado. Confira a aba Uso antes de continuar.";
+  if (e.correcao?.impedimento) return e.correcao.impedimento;
   if (e.correcao && e.status === "pendente" && versaoAnterior(e)) return "A base ou o PR mudou. Esta correção pertence à versão anterior.";
   if (e.correcao && e.status === "pendente") return RESULTADOS[e.correcao.rodadas?.at(-1)?.resultado] || RESULTADOS.manual;
   if (e.status === "na fila") return "Aguardando a tarefa anterior. Nenhum agente foi chamado.";
-  if (e.uso?.limite_atingido) return "Orçamento diário esgotado. Confira a aba Uso antes de continuar.";
   const revisao = revisaoDe(e);
   if (versaoAnterior(e) && e.status !== "rodando") return "Esta revisão pertence a outra versão. Confira o diff atual antes de continuar.";
   if (e.status === "pendente" && corrigidaDepois(e)) return "A correção já foi feita. Falta revisar de novo para liberar a entrega.";

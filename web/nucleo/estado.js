@@ -17,6 +17,7 @@ function estadoDoProjeto() {
     resumos: null,
     uso: null,
     orcamento: null,
+    diagnostico: null,
     usoGeral: null,
     alvoFluxo: "",
     progresso: {},
@@ -38,6 +39,14 @@ export const estado = {
 
 export function trocarProjeto(id) {
   Object.assign(estado, estadoDoProjeto(), { atual: id });
+}
+
+export function modeloDeRevisao(id) {
+  try {
+    return localStorage.getItem(`orquestra.revisor.${id}`) === "haiku" ? "haiku" : "sonnet";
+  } catch {
+    return "sonnet";
+  }
 }
 
 export const projetoAtual = () => estado.projetos.find((p) => p.id === estado.atual);

@@ -7,7 +7,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from .. import armazenamento, auditoria, erros, processos
+from .. import ambiente, armazenamento, auditoria, erros, processos
 from ..motor import Cancelada, SemCota
 from ..motor.revisao import _objeto
 from . import diario, historico, validacao
@@ -191,6 +191,9 @@ def _tentar(item, plano, rodada, prompt):
 
 
 def _ciclo(item, plano):
+    config = item.correcao["config"]
+    validacao.verificar_ferramentas(config)
+    ambiente.exigir_agentes(config["revisar"])
     prompt = plano["prompt"]
     for numero in range(1, item.correcao["config"]["limite"] + 1):
         rodada = {"numero": numero, "resultado": "em curso"}
@@ -226,6 +229,10 @@ def rodar(item, plano):
     try:
         _ciclo(item, plano)
         status = "pendente"
+    except ambiente.Indisponivel as erro:
+        item.correcao["impedimento"] = str(erro)
+        item.escrever(str(erro))
+        status = SEM_EXECUTOR
     except diario.LimiteDiario as erro:
         item.uso["limite_atingido"] = True
         item.escrever(str(erro))

@@ -27,7 +27,8 @@ class TesteCorrecao(unittest.TestCase):
         self.raiz = Path(pasta.name, "projeto")
         self.raiz.mkdir()
         self.arquivo = self.raiz / "exemplo.py"
-        for contexto in (patch.dict(os.environ, {"ORQUESTRA_DADOS": str(Path(pasta.name, "dados"))}),
+        for contexto in (patch("orquestra.ambiente.exigir_agentes"),
+                         patch.dict(os.environ, {"ORQUESTRA_DADOS": str(Path(pasta.name, "dados"))}),
                          patch.object(auditoria, "conferir", return_value="ok")):
             contexto.start()
             self.addCleanup(contexto.stop)
@@ -54,6 +55,16 @@ class TesteCorrecao(unittest.TestCase):
         with patch.object(correcao, "chamar_modelo", return_value=resposta):
             item = execucoes.iniciar_correcao(self.projeto, self.plano, self.plano["assinatura"])
             return apoio.esperar(execucoes.detalhe, item["id"])
+
+    def test_revisor_indisponivel_impede_proposta_antes_do_debito(self):
+        from orquestra import ambiente
+
+        with patch.object(ambiente, "exigir_agentes", side_effect=ambiente.Indisponivel("Confira codex login")) as exigir:
+            resultado, propostas, revisoes = self.ciclo([])
+        exigir.assert_called_once_with(True)
+        self.assertEqual((propostas, revisoes), (0, 0))
+        self.assertEqual(resultado["status"], "sem executor")
+        self.assertEqual(execucoes.diario.orcamento("x")["claude"], 0)
 
     def test_limite_entre_correcao_e_revisao_independente(self):
         execucoes.diario.orcamento("x", definir=True, limite=1)

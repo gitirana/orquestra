@@ -1,7 +1,7 @@
 import { aviso } from "../nucleo/aviso.js";
 import { api } from "../nucleo/api.js";
 import { $, esc } from "../nucleo/dom.js";
-import { estado, trocarProjeto } from "../nucleo/estado.js";
+import { estado, modeloDeRevisao, trocarProjeto } from "../nucleo/estado.js";
 import { numero, plural } from "../nucleo/formato.js";
 import { renderLateral } from "../nucleo/navegacao.js";
 import { ORDEM_DAS_VOZES, VOZES_CLAUDE, vozDe } from "../nucleo/vozes.js";
@@ -104,8 +104,52 @@ function tabelaFluxo(linhas) {
     <p class="dica">Lido do <code>.ai/logs/fluxo.jsonl</code> do projeto. Inclui o que rodou pelo terminal.</p>`;
 }
 
+export function htmlAmbiente(dados) {
+  const linhas = dados?.map((item) => `<tr><th scope="row">${esc(item.nome)}</th><td>${esc(item.uso)}</td><td>${esc(item.aviso || "Verificado")}</td></tr>`).join("");
+  return `<section><h2>Ambiente de revisão</h2>
+    <div class="linha"><label>Revisor padrão neste navegador<select id="revisor"><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option></select></label>
+    <button type="button" id="diagnosticar">Verificar ambiente</button></div>
+    <p class="dica">A preferência vale para novas revisões deste projeto. Correções usam Sonnet. O diagnóstico consulta as ferramentas locais e o GitHub sem chamar modelos.</p>
+    <div id="resultado-ambiente" aria-live="polite">${linhas ? `<div class="tabela"><table><thead><tr><th>Ferramenta</th><th>Uso</th><th>Resultado</th></tr></thead><tbody>${linhas}</tbody></table></div>` : ""}</div></section>`;
+}
+
+async function diagnosticar(evento) {
+  const id = estado.atual;
+  const botao = evento.currentTarget;
+  botao.disabled = true;
+  botao.textContent = "Verificando…";
+  try {
+    const dados = await api(`/api/projetos/${id}/diagnostico`, { metodo: "POST" });
+    if (estado.atual !== id) return;
+    estado.diagnostico = dados;
+    if (estado.aba === "uso") renderAmbiente();
+  } catch (erro) {
+    aviso(erro.message, true);
+  } finally {
+    botao.disabled = false;
+    botao.textContent = "Verificar ambiente";
+  }
+}
+
+function renderAmbiente() {
+  $("#ambiente").innerHTML = htmlAmbiente(estado.diagnostico);
+  $("#diagnosticar").onclick = diagnosticar;
+  const modelo = $("#revisor");
+  modelo.value = modeloDeRevisao(estado.atual);
+  modelo.onchange = () => {
+    try {
+      localStorage.setItem(`orquestra.revisor.${estado.atual}`, modelo.value);
+      aviso("Preferência de revisão salva.");
+    } catch {
+      modelo.value = modeloDeRevisao(estado.atual);
+      aviso("O navegador não permitiu salvar a preferência.", true);
+    }
+  };
+}
+
 function renderUso() {
-  $("#conteudo").innerHTML = `${htmlOrcamento(estado.orcamento)}${palcoDeUso(estado.uso || [])}${tabelaUso(estado.uso || [])}${tabelaFluxo(estado.fluxo?.uso || [])}`;
+  $("#conteudo").innerHTML = `${htmlOrcamento(estado.orcamento)}<div id="ambiente"></div>${palcoDeUso(estado.uso || [])}${tabelaUso(estado.uso || [])}${tabelaFluxo(estado.fluxo?.uso || [])}`;
+  renderAmbiente();
   $("#orcamento")?.addEventListener("submit", salvarOrcamento);
 }
 

@@ -183,3 +183,12 @@ estado.execucoes = [aguardando];
 assert.equal(grupo(aguardando), "curso");
 assert.match(htmlDetalhe(aguardando), /Retirar da fila/);
 assert.match(htmlDetalhe({ ...aguardando, status: "pendente", uso: { limite_atingido: true } }), /Limite diário/);
+
+const { htmlAmbiente } = await import("../web/abas/uso.js");
+const { modeloDeRevisao } = await import("../web/nucleo/estado.js");
+const ambiente = htmlAmbiente([{ nome: "git", uso: "Pasta", aviso: "<teste>" }]);
+assert.match(ambiente, /&lt;teste&gt;/);
+assert.doesNotMatch(ambiente, /<teste>/);
+localStorage.getItem = (chave) => chave === "orquestra.revisor.a" ? "haiku" : "outro";
+assert.equal(modeloDeRevisao("a"), "haiku");
+assert.equal(modeloDeRevisao("b"), "sonnet");
