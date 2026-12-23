@@ -1,3 +1,4 @@
+import { aviso } from "../nucleo/aviso.js";
 import { api } from "../nucleo/api.js";
 import { $, esc } from "../nucleo/dom.js";
 import { estado, trocarProjeto } from "../nucleo/estado.js";
@@ -8,8 +9,38 @@ import { ORDEM_DAS_VOZES, VOZES_CLAUDE, vozDe } from "../nucleo/vozes.js";
 const COLUNAS_USO = ["Execuções", "Concluídas", "Sem cota", "Tokens lidos", "Do cache", "Escritos", "Prompt médio", "Custo"];
 const dolar = (valor) => `US$ ${valor.toFixed(2).replace(".", ",")}`;
 
-function carregar(id) {
-  return api(`/api/uso?projeto=${id}`).then((u) => (estado.uso = u));
+async function carregar(id) {
+  const uso = await api(`/api/uso?projeto=${id}`);
+  const orcamento = await api(`/api/projetos/${id}/orcamento`);
+  if (id === estado.atual) Object.assign(estado, { uso, orcamento });
+}
+
+export function htmlOrcamento(dados) {
+  if (!dados) return "";
+  const { claude, codex, limite, dia } = dados;
+  const total = claude + codex;
+  const saldo = limite === null ? "sem limite" : plural(Math.max(0, limite - total), "chamada disponível", "chamadas disponíveis");
+  return `<section><h2>Orçamento diário de revisões e correções</h2>
+    <p>${plural(total, "chamada", "chamadas")} · Claude ${numero(claude)} · Codex ${numero(codex)} · ${saldo}</p>
+    <form id="orcamento"><div class="linha"><label>Chamadas por dia<input type="number" min="0" max="100000" step="1" name="limite" value="${limite ?? ""}" placeholder="Sem limite"></label>
+    <button type="submit">Salvar limite</button></div></form>
+    <p class="dica">Dia ${esc(dia.split("-").reverse().join("/"))} no servidor. Cada tentativa conta, inclusive se falhar. Zero pausa novas chamadas. Deixe em branco para retirar o limite.</p></section>`;
+}
+
+async function salvarOrcamento(evento) {
+  evento.preventDefault();
+  const id = estado.atual;
+  const campo = evento.currentTarget.elements.limite;
+  const limite = campo.value === "" ? null : campo.valueAsNumber;
+  try {
+    const dados = await api(`/api/projetos/${id}/orcamento`, { metodo: "POST", corpo: { limite } });
+    if (id !== estado.atual || estado.aba !== "uso") return;
+    estado.orcamento = dados;
+    renderUso();
+    aviso("Limite diário salvo.");
+  } catch (erro) {
+    aviso(erro.message, true);
+  }
 }
 
 const TERMINAL = { id: "terminal", nome: "Sessões no terminal" };
@@ -74,7 +105,8 @@ function tabelaFluxo(linhas) {
 }
 
 function renderUso() {
-  $("#conteudo").innerHTML = `${palcoDeUso(estado.uso || [])}${tabelaUso(estado.uso || [])}${tabelaFluxo(estado.fluxo?.uso || [])}`;
+  $("#conteudo").innerHTML = `${htmlOrcamento(estado.orcamento)}${palcoDeUso(estado.uso || [])}${tabelaUso(estado.uso || [])}${tabelaFluxo(estado.fluxo?.uso || [])}`;
+  $("#orcamento")?.addEventListener("submit", salvarOrcamento);
 }
 
 export function renderPaginaUsoGeral() {

@@ -55,6 +55,14 @@ class TesteCorrecao(unittest.TestCase):
             item = execucoes.iniciar_correcao(self.projeto, self.plano, self.plano["assinatura"])
             return apoio.esperar(execucoes.detalhe, item["id"])
 
+    def test_limite_entre_correcao_e_revisao_independente(self):
+        execucoes.diario.orcamento("x", definir=True, limite=1)
+        resultado, propostas, revisoes = self.ciclo([2])
+        self.assertEqual((propostas, revisoes), (1, 0))
+        self.assertTrue(resultado["uso"]["limite_atingido"])
+        self.assertEqual(resultado["correcao"]["rodadas"][0]["testes"][0]["codigo"], 0)
+        self.assertEqual(execucoes.diario.orcamento("x")["codex"], 0)
+
     def test_worktree_isolada_na_versao_exata(self):
         antes = self.git("status", "--porcelain")
         resultado = self.executar("return 2")

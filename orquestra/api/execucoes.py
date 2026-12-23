@@ -88,6 +88,20 @@ def registrar(roteador):
         projeto_ou_404(identificador)
         return resumos.editar(identificador, execucao, requisicao.corpo)
 
+    orcamento = r"/api/projetos/(\w+)/orcamento"
+
+    @roteador.rota("GET", orcamento)
+    def consultar_orcamento(requisicao, identificador):
+        projeto_ou_404(identificador)
+        return execucoes.diario.orcamento(identificador)
+
+    @roteador.rota("POST", orcamento)
+    def definir_orcamento(requisicao, identificador):
+        projeto_ou_404(identificador)
+        if "limite" not in requisicao.corpo:
+            raise ValueError("Informe o limite diário.")
+        return execucoes.diario.orcamento(identificador, definir=True, limite=requisicao.corpo["limite"])
+
     @roteador.rota("GET", "/api/uso")
     def uso(requisicao):
         return execucoes.uso(requisicao.parametro("projeto"))

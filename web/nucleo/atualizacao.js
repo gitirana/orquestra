@@ -13,6 +13,7 @@ const FONTES = [
   { chave: "cerebro", caminho: (id) => `/api/projetos/${id}/cerebro`, ativa: () => estado.cerebro },
   { chave: "fluxo", caminho: (id) => `/api/projetos/${id}/fluxo`, ativa: () => estado.fluxo },
   { chave: "resumos", caminho: (id) => `/api/projetos/${id}/resumos`, ativa: () => estado.resumos },
+  { chave: "orcamento", caminho: (id) => `/api/projetos/${id}/orcamento`, ativa: () => estado.aba === "uso" },
   { chave: "uso", caminho: (id) => `/api/uso?projeto=${id}`, ativa: () => estado.uso },
 ];
 

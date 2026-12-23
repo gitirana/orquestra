@@ -172,3 +172,14 @@ assert.deepEqual(aproveitaveis(interrompida, alvo96, "sonnet"), [1]);
 assert.deepEqual(aproveitaveis({ ...interrompida, status: "rodando" }, alvo96, "sonnet"), []);
 assert.match(htmlPrevia({ alvo: alvo96, partes: ["a", "b"] }, interrompida), /name="parada" required/);
 assert.match(htmlDetalhe(interrompida), /Conferir e retomar/);
+
+const { htmlOrcamento } = await import("../web/abas/uso.js");
+const consumo = { dia: "2026-12-23", claude: 2, codex: 1, limite: 4 };
+assert.match(htmlOrcamento(consumo), /1 chamada disponível/);
+assert.match(htmlOrcamento({ ...consumo, limite: 0 }), /0 chamadas disponíveis/);
+assert.match(htmlOrcamento({ ...consumo, limite: null }), /sem limite/);
+const aguardando = { ...interrompida, status: "na fila" };
+estado.execucoes = [aguardando];
+assert.equal(grupo(aguardando), "curso");
+assert.match(htmlDetalhe(aguardando), /Retirar da fila/);
+assert.match(htmlDetalhe({ ...aguardando, status: "pendente", uso: { limite_atingido: true } }), /Limite diário/);

@@ -59,6 +59,8 @@ function evidencias(correcao) {
 function explicacao(e) {
   if (e.correcao && e.status === "pendente" && versaoAnterior(e)) return "A base ou o PR mudou. Esta correção pertence à versão anterior.";
   if (e.correcao && e.status === "pendente") return RESULTADOS[e.correcao.rodadas?.at(-1)?.resultado] || RESULTADOS.manual;
+  if (e.status === "na fila") return "Aguardando a tarefa anterior. Nenhum agente foi chamado.";
+  if (e.uso?.limite_atingido) return "Orçamento diário esgotado. Confira a aba Uso antes de continuar.";
   const revisao = revisaoDe(e);
   if (versaoAnterior(e) && e.status !== "rodando") return "Esta revisão pertence a outra versão. Confira o diff atual antes de continuar.";
   if (e.status === "pendente" && corrigidaDepois(e)) return "A correção já foi feita. Falta revisar de novo para liberar a entrega.";
@@ -75,6 +77,7 @@ function botaoFluxo(rotulo, fase, e, principal) {
 }
 
 function botoesDaExecucao(e) {
+  if (e.status === "na fila") return `<button data-acao="cancelar-execucao" data-id="${esc(e.id)}">Retirar da fila</button>`;
   if (e.status === "rodando") return `<button data-acao="cancelar-execucao" data-id="${esc(e.id)}">Cancelar execução</button>`;
   if (e.correcao) {
     const origem = execucaoPorId(e.correcao.origem);
@@ -109,7 +112,7 @@ function htmlAchados(e) {
     return `<p><code>${esc(achado.arquivo)}:${achado.linha}</code> · ${esc(achado.problema)}</p>${evidencias(e.correcao) || (pasta ? `<h3>Pasta isolada</h3><code>${esc(pasta)}</code>` : "")}`;
   }
   if (!achados.length) return "";
-  const pode = e.auditoria && e.status === "pendente" && revisaoDe(e).decisao === "corrigir" && !versaoAnterior(e) && !superada(e);
+  const pode = e.auditoria && e.status === "pendente" && revisaoDe(e)?.decisao === "corrigir" && !versaoAnterior(e) && !superada(e);
   const corrigir = (i) => pode ? `<button class="mini" data-acao="corrigir-achado" data-id="${esc(e.id)}" data-indice="${i}">Preparar correção</button>` : "";
   return `<h3>${achados.length === 1 ? "O que corrigir" : `${achados.length} pontos para corrigir`}</h3><ul class="achados">${achados.map((a, i) => `<li><code>${esc(a.arquivo)}:${esc(a.linha)}</code><span>${esc(a.problema)}</span>${corrigir(i)}</li>`).join("")}</ul>`;
 }

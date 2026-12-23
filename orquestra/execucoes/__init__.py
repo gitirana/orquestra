@@ -1,3 +1,5 @@
+from collections import deque
+
 import heapq
 import re
 import threading
@@ -20,6 +22,8 @@ __all__ = [
 LIMITE_LISTAGEM = 100
 
 _ativas = {}
+_fila = deque()
+LIMITE_FILA = 3
 _trava = threading.Lock()
 
 
@@ -36,22 +40,55 @@ def _acompanhar(execucao, alvo, argumentos):
             _ativas.pop(execucao.id, None)
 
 
+def _enfileirar(item, alvo, argumentos):
+    pendentes = [e for e in _ativas.values() if e.auditoria or e.correcao]
+    if not pendentes:
+        return False
+    if any(e.status in (RODANDO, "na fila") and e.projeto == item.projeto and e.alvo["numero"] == item.alvo["numero"] for e in pendentes):
+        raise erros.Conflito("Já existe uma revisão ou correção em curso para este PR.")
+    if len(_fila) >= LIMITE_FILA:
+        raise erros.Conflito("Fila cheia. Aguarde uma das três tarefas em espera.")
+    item.status = "na fila"
+    diario.iniciar(item)
+    _ativas[item.id] = item
+    _fila.append((item, alvo, argumentos))
+    return True
+
+
+def _processar(item, alvo, argumentos):
+    while True:
+        try:
+            alvo(item, *argumentos)
+        except Exception as erro:
+            item.escrever(f"Falha ao finalizar a tarefa: {erro}")
+            item.status = "erro"
+        finally:
+            with _trava:
+                _ativas.pop(item.id, None)
+                proxima = _fila.popleft() if _fila else None
+                if proxima:
+                    item, alvo, argumentos = proxima
+                    item.status = RODANDO
+        if not proxima:
+            return
+
+
 def _disparar(execucao, alvo, *argumentos, registrado=False):
     with _trava:
-        if (execucao.auditoria or execucao.correcao) and any(
-                e.status == RODANDO and (e.auditoria or e.correcao) for e in _ativas.values()):
-            raise erros.Conflito("Aguarde a revisão ou correção em curso para limitar o uso de memória.")
+        supervisionada = bool(execucao.auditoria or execucao.correcao)
+        if supervisionada and _enfileirar(execucao, alvo, argumentos):
+            return execucao.resumo()
         if not registrado:
             diario.iniciar(execucao)
         _ativas[execucao.id] = execucao
-    try:
-        threading.Thread(target=_acompanhar, args=(execucao, alvo, argumentos), daemon=True).start()
-    except RuntimeError:
-        with _trava:
+        try:
+            executar = _processar if supervisionada else _acompanhar
+            threading.Thread(target=executar, args=(execucao, alvo, argumentos), daemon=True).start()
+        except RuntimeError:
             _ativas.pop(execucao.id, None)
-        if not registrado:
-            diario.concluir(execucao.id)
-        raise
+            if not registrado:
+                diario.concluir(execucao.id)
+            raise
     return execucao.resumo()
 
 
@@ -62,7 +99,7 @@ def iniciar_correcao(projeto, plano, assinatura, pedido=None):
 def iniciar_auditoria(projeto, plano, pedido):
     if pedido.get("origem"):
         ultima = _ultima_do_pr(projeto, plano.alvo)
-        if not ultima or ultima["id"] != pedido["origem"] or ultima["status"] == RODANDO:
+        if not ultima or ultima["id"] != pedido["origem"] or ultima["status"] in (RODANDO, "na fila"):
             raise erros.Conflito("Confira a última execução do PR ou inicie uma nova revisão.")
     execucao = preparar_execucao(projeto, plano, pedido)
     return _disparar(execucao, rodar_auditoria, plano)
@@ -118,7 +155,17 @@ def em_andamento(projeto_id, acao, alvo):
 
 
 def cancelar(identificador):
-    execucao = _ativa(identificador)
+    with _trava:
+        execucao = _ativas.get(identificador)
+        if execucao and execucao.status == "na fila":
+            execucao.cancelada = True
+            registro = execucao.registro_final("cancelada")
+            historico.gravar(registro, ["Retirada da fila antes de chamar o agente."])
+            _fila.remove(next(t for t in _fila if t[0] is execucao))
+            _ativas.pop(identificador)
+            execucao.encerrar(registro)
+            diario.concluir(identificador)
+            return execucao.resumo()
     if not execucao or execucao.status != RODANDO:
         raise erros.Conflito("Execução não está rodando")
     execucao.cancelada = True

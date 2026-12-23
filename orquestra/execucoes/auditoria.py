@@ -87,6 +87,7 @@ def chamar_modelo(item, texto):
 
 def _revisar(item, indice, texto):
     item.escrever(f"▶ Parte {indice} de {item.alvo['total']} · {item.agente}")
+    diario.orcamento(item.projeto, agente="claude")
     item.uso["prompt_caracteres"] += len(texto)
     inicio = time.monotonic()
     bruto = chamar_modelo(item, texto)
@@ -120,6 +121,10 @@ def rodar_auditoria(item, plano):
         status = _executar(item, plano)
     except erros.Conflito as erro:
         item.auditoria["revisao"] = {"decisao": "desatualizada", "motivo": str(erro), "achados": []}
+        status = "pendente"
+    except diario.LimiteDiario as erro:
+        item.uso["limite_atingido"] = True
+        item.escrever(str(erro))
         status = "pendente"
     except SemCota as erro:
         item.escrever(f"⚠ {erro}")

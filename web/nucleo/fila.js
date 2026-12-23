@@ -39,7 +39,7 @@ const mesmaTarefa = (a, b) => a.projeto === b.projeto && !b.simulada && a.alvo?.
 
 export function superada(e) {
   if (e.correcao) return false;
-  return estado.execucoes.some((outra) => outra.inicio > e.inicio && ["ok", "rodando", ...EXIGEM_ATENCAO].includes(outra.status) && mesmaTarefa(e, outra));
+  return estado.execucoes.some((outra) => outra.inicio > e.inicio && ["ok", "rodando", "na fila", ...EXIGEM_ATENCAO].includes(outra.status) && mesmaTarefa(e, outra));
 }
 
 export function corrigidaDepois(e) {
@@ -47,7 +47,7 @@ export function corrigidaDepois(e) {
 }
 
 export function grupo(e) {
-  if (e.status === "rodando") return "curso";
+  if (["rodando", "na fila"].includes(e.status)) return "curso";
   if (e.simulada || !EXIGEM_ATENCAO.includes(e.status) || dispensadas.has(e.id) || superada(e)) return "fim";
   return "atencao";
 }
@@ -64,6 +64,7 @@ export function podeRepetir(e) {
 
 const SITUACOES = {
   rodando: ["Em curso", "curso"],
+  "na fila": ["Na fila", "espera"],
   ok: ["Concluída", "feito"],
   erro: ["Falhou", "espera"],
   pendente: ["Parou na revisão", "espera"],
@@ -89,6 +90,7 @@ export function versaoAnterior(e) {
 }
 
 export function situacao(e) {
+  if (e.uso?.limite_atingido) return { rotulo: "Limite diário", icone: "espera", grupo: grupo(e) };
   if (["ok", "pendente"].includes(e.status) && versaoAnterior(e)) return { rotulo: "Versão anterior", icone: "duvida", grupo: grupo(e) };
   if (e.correcao && e.status === "pendente") return { rotulo: "Conferir correção", icone: "espera", grupo: grupo(e) };
   const revisao = ["pendente", "ok"].includes(e.status) && revisaoDe(e);

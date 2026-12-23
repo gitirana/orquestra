@@ -15,6 +15,7 @@ const execucaoDoPr = (pr) => rodando().find((e) => !e.simulada && [pr.numero, pr
 
 function resumoDoPr(pr) {
   const ativa = execucaoDoPr(pr);
+  if (ativa?.status === "na fila") return { classe: "curso", icone: "espera", rotulo: "Na fila", texto: "Aguardando a tarefa anterior." };
   if (ativa) return { classe: "curso", icone: "curso", rotulo: "Em curso", texto: `${vozDaExecucao(ativa).nome} está trabalhando nele agora.` };
   const anterior = auditoriaDoPr(pr);
   if (anterior && (versaoAnterior(anterior) || anterior.status !== "ok")) {

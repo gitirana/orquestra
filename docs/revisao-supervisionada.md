@@ -109,3 +109,13 @@ Validar o fluxo com as CLIs autenticadas e o banco descartável do Buffd. Exigir
 O painel mostra as verificações pendentes ou com falha e os links fornecidos pelo GitHub. Para delegar o merge, o PR precisa estar aberto, fora de rascunho, aprovado e com integração livre (CLEAN). Pelo menos uma verificação deve ter passado, sem falhas ou pendências. Ao delegar, o servidor consulta novamente o GitHub e compara os commits da base e da branch com os exibidos no painel. Se mudaram, atualize o painel e revise a nova versão. A aprovação não dispara merge automático.
 
 Se houver revisão supervisionada ou correção no histórico disponível do PR, a mais recente deve ser uma revisão aprovada para o mesmo repositório, commit e base. Uma correção exige nova revisão. O servidor verifica o histórico mesmo quando a execução saiu das 100 mais recentes do painel. Sem registro local, continuam valendo os requisitos do GitHub.
+
+## Fila e limite diário
+
+Em **Uso**, escolha o teto de chamadas do projeto. O padrão é sem limite. Zero pausa novas chamadas e um campo vazio remove o teto. O saldo é compartilhado pelos painéis que usam o mesmo banco SQLite. Os contadores de Claude e Codex recomeçam à meia-noite do servidor e o teto permanece.
+
+Cada parte enviada ao Claude, cada tentativa de correção e cada revisão independente com Codex reserva uma chamada antes da execução, inclusive se a ferramenta falhar. Testes locais e tarefas em espera não consomem chamadas. O limite cobre apenas a revisão supervisionada e suas correções. Delegações comuns, terminal e fluxos externos ficam fora dessa conta. O custo em dólares continua separado.
+
+Cada instância processa uma revisão ou correção por vez e aceita até três em espera, em ordem de chegada entre projetos. O mesmo PR do projeto não pode entrar duas vezes. Em **Agora**, use **Retirar da fila** para cancelar antes do início. Após uma queda, o painel preserva o resumo e não reinicia a fila.
+
+Ao atingir o limite, a tarefa fica pendente. Para revisões, confira o saldo e retome as partes restantes. Para correções, confira a pasta isolada e as evidências antes de pedir outra tentativa. Aumentar o teto não dispara uma tarefa interrompida.

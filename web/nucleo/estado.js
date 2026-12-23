@@ -16,6 +16,7 @@ function estadoDoProjeto() {
     buscaDocumentacao: "",
     resumos: null,
     uso: null,
+    orcamento: null,
     usoGeral: null,
     alvoFluxo: "",
     progresso: {},
@@ -40,5 +41,5 @@ export function trocarProjeto(id) {
 }
 
 export const projetoAtual = () => estado.projetos.find((p) => p.id === estado.atual);
-export const rodando = () => estado.execucoes.filter((e) => e.status === "rodando");
+export const rodando = () => estado.execucoes.filter((e) => ["rodando", "na fila"].includes(e.status));
 export const faseDoFluxo = (nome) => estado.fluxo?.fases.find((f) => f.nome === nome);

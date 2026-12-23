@@ -169,6 +169,7 @@ def _validar(item, rodada, pasta, diff):
     if not config["revisar"]:
         return "testada"
     diario.atualizar(item)
+    diario.orcamento(item.projeto, agente="codex")
     revisao = validacao.revisar(item, diff)
     validacao.verificar_diff(*args)
     rodada["checks"] = validacao.conferir(item)
@@ -180,6 +181,7 @@ def _tentar(item, plano, rodada, prompt):
     validacao.conferir(item)
     item.escrever(f"▶ Correção {rodada['numero']} de {item.correcao['config']['limite']}")
     inicio = time.monotonic()
+    diario.orcamento(item.projeto, agente="claude")
     resposta = chamar_modelo(item, prompt)
     item.tentar(item.agente, "ok", segundos=round(time.monotonic() - inicio, 2))
     novo = _substituir(plano, resposta)
@@ -223,6 +225,10 @@ def rodar(item, plano):
     status = ERRO
     try:
         _ciclo(item, plano)
+        status = "pendente"
+    except diario.LimiteDiario as erro:
+        item.uso["limite_atingido"] = True
+        item.escrever(str(erro))
         status = "pendente"
     except SemCota as erro:
         item.escrever(str(erro))

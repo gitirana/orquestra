@@ -19,6 +19,28 @@ class TesteDiario(unittest.TestCase):
         self.projeto = {"id": "teste", "caminho": pasta.name}
         self.item = execucoes.Execucao(self.projeto, "Analisar", {}, "fluxo")
 
+    def test_orcamento_atomico_por_projeto_e_dia(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        def reservar(agente):
+            try:
+                diario.orcamento("a", agente=agente)
+                return True
+            except diario.LimiteDiario:
+                return False
+
+        diario.orcamento("a", definir=True, limite=1)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual(sum(pool.map(reservar, ["claude", "codex"])), 1)
+        self.assertEqual(diario.orcamento("b", agente="codex")["codex"], 1)
+        with diario._banco() as banco:
+            banco.execute("UPDATE orcamentos SET dia='2000-01-01' WHERE projeto='a'")
+        self.assertTrue(reservar("claude"))
+        self.assertFalse(reservar("codex"))
+        for valor in (True, -1, 1.5, "10", 100001):
+            with self.assertRaises(ValueError):
+                diario.orcamento("a", definir=True, limite=valor)
+
     def test_so_anuncia_fim_apos_fechar_diario(self):
         diario.iniciar(self.item)
         concluir = diario.concluir

@@ -43,6 +43,51 @@ class TesteAuditoria(unittest.TestCase):
             final = apoio.esperar(execucoes.detalhe, item["id"])
             return final, agente.call_count
 
+    def test_orcamento_esgotado_permite_retomar_sem_repetir(self):
+        diario.orcamento("piloto", definir=True, limite=1)
+        inicial, chamadas = self.rodar([resposta()])
+        self.assertEqual(chamadas, 1)
+        self.assertTrue(inicial["uso"]["limite_atingido"])
+        self.assertEqual(inicial["status"], "pendente")
+        diario.orcamento("piloto", definir=True, limite=2)
+        final, chamadas = self.rodar([resposta()], partes=[2], origem=inicial["id"])
+        self.assertEqual((final["status"], chamadas), ("ok", 1))
+        self.assertEqual(diario.orcamento("piloto")["claude"], 2)
+
+    def test_fila_limitada_cancela_e_preserva_ordem(self):
+        from threading import Event
+        inicio, fim = Event(), Event()
+        ordem = []
+
+        def revisar(agente, definicao, texto, *args):
+            ordem.append(texto)
+            inicio.set()
+            fim.wait(5)
+            return resposta()
+
+        def enviar(numero):
+            plano = auditoria.Plano(dict(self.plano.alvo, numero=numero), [str(numero)])
+            return execucoes.iniciar_auditoria(self.projeto, plano, dict(self.pedido, partes=[1]))["id"]
+
+        ids = []
+        with patch.object(executores, "rodar", side_effect=revisar), patch.object(auditoria, "conferir", return_value="ok"):
+            try:
+                ids.append(enviar(1))
+                self.assertTrue(inicio.wait(3))
+                for numero in (2, 3, 4):
+                    ids.append(enviar(numero))
+                    self.assertEqual(execucoes.detalhe(ids[-1])["status"], "na fila")
+                with self.assertRaises(erros.Conflito):
+                    enviar(5)
+                self.assertEqual(execucoes.cancelar(ids[2])["status"], "cancelada")
+                self.assertEqual(diario.orcamento("piloto")["claude"], 1)
+            finally:
+                fim.set()
+                for identificador in ids:
+                    apoio.esperar(execucoes.detalhe, identificador)
+        self.assertEqual(ordem, ["1", "2", "4"])
+        self.assertEqual(diario.orcamento("piloto")["claude"], 3)
+
     def test_diff_literal_e_limite_por_bytes(self):
         self.assertEqual(len(self.plano.partes), 2)
         self.assertIn("!{literal}", self.plano.partes[1])
@@ -164,6 +209,24 @@ class TesteAuditoria(unittest.TestCase):
             finally:
                 fim.set()
                 apoio.esperar(execucoes.detalhe, item["id"])
+
+    def test_api_orcamento_preserva_zero_e_remove_limite(self):
+        from orquestra.api import Requisicao, criar_roteador
+        from orquestra import projetos
+
+        roteador = criar_roteador()
+        caminho = "/api/projetos/piloto/orcamento"
+        consultar, params = roteador.encontrar("GET", caminho)
+        salvar, _ = roteador.encontrar("POST", caminho)
+        with patch.object(projetos, "obter", return_value=self.projeto):
+            self.assertIsNone(consultar(Requisicao(), *params)["limite"])
+            salvar(Requisicao({"limite": 0}), *params)
+            with self.assertRaises(ValueError):
+                salvar(Requisicao(), *params)
+            self.assertEqual(consultar(Requisicao(), *params)["limite"], 0)
+            self.assertEqual(self.rodar([])[1], 0)
+            salvar(Requisicao({"limite": None}), *params)
+            self.assertEqual(self.rodar([resposta()], partes=[1])[1], 1)
 
     def test_api_reconstroi_prompt_e_verifica_versao(self):
         from orquestra.api import Requisicao, criar_roteador

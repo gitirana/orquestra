@@ -6,7 +6,7 @@ import { abrirExecucao } from "../nucleo/navegacao.js";
 import { abrirDialogo, rodapeDialogo } from "../componentes/dialogo.js";
 
 export function aproveitaveis(anterior, alvo, modelo) {
-  if (!anterior?.auditoria || anterior.status === "rodando") return [];
+  if (!anterior?.auditoria || ["rodando", "na fila"].includes(anterior.status)) return [];
   if (anterior.agente !== "claude:" + modelo || ["sha", "base", "repositorio", "numero", "assinatura"].some((k) => anterior.alvo[k] !== alvo[k])) return [];
   return Object.entries(anterior.auditoria.resultados).filter(([, r]) => ["aprovada", "corrigir"].includes(r.decisao)).map(([i]) => Number(i));
 }
