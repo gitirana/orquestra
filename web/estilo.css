@@ -278,6 +278,11 @@ dialog::backdrop { background: rgb(0 0 0 / .6); }
 .rodape-dialogo .direita { display: flex; gap: 8px; margin-left: auto; }
 .previa { background: var(--celula); border-radius: var(--raio-menor); padding: 11px 13px; font: 12.5px/1.55 var(--mono); white-space: pre-wrap; max-height: 170px; overflow: auto; color: var(--suave); }
 .check { flex-direction: row; align-items: center; gap: 9px; color: var(--texto); font-size: 14px; font-weight: 400; min-height: 26px; flex-wrap: wrap; }
+.partes-diff { display: grid; gap: 4px; max-height: 22dvh; overflow: auto; }
+.partes-diff .check { flex-wrap: nowrap; min-height: 36px; overflow-wrap: anywhere; }
+.partes-diff input:disabled + span { color: var(--suave); text-decoration: line-through; }
+#formulario summary, .detalhe summary { cursor: pointer; font-weight: 700; }
+#formulario .previa { overflow-wrap: anywhere; }
 .check input { width: 18px; height: 18px; min-height: 0; accent-color: var(--curso); flex: none; }
 .campo { display: grid; gap: 6px; }
 .rotulo-campo { font-size: 13px; font-weight: 600; color: var(--suave); }

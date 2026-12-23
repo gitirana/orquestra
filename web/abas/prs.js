@@ -2,6 +2,8 @@ import { $, esc, trocar } from "../nucleo/dom.js";
 import { estado, faseDoFluxo, rodando } from "../nucleo/estado.js";
 import { GITHUB_VAZIO, carregarGithub } from "../nucleo/github.js";
 import { cadeiaDeVozes, vozDaExecucao } from "../nucleo/vozes.js";
+import { situacao, versaoAnterior } from "../nucleo/fila.js";
+import { abrirAuditoria } from "../dialogos/auditoria.js";
 import { avisoGithub } from "../componentes/aviso-github.js";
 import { icone } from "../componentes/icones.js";
 import { linkExterno } from "../componentes/links.js";
@@ -11,13 +13,23 @@ const CHECKS = { ok: "passaram", falhou: "falharam", pendente: "rodando", "sem c
 
 const execucaoDoPr = (pr) => rodando().find((e) => !e.simulada && [pr.numero, pr.issue].filter(Boolean).includes(e.alvo?.numero));
 
+const auditoriaDoPr = (pr) => estado.execucoes.find((e) => e.auditoria && e.projeto === estado.atual && e.alvo.numero === pr.numero);
+
 function resumoDoPr(pr) {
   const ativa = execucaoDoPr(pr);
   if (ativa) return { classe: "curso", icone: "curso", rotulo: "Em curso", texto: `${vozDaExecucao(ativa).nome} está trabalhando nele agora.` };
+  const anterior = auditoriaDoPr(pr);
+  if (anterior && (versaoAnterior(anterior) || anterior.status !== "ok")) {
+    const s = situacao(anterior);
+    const mudou = versaoAnterior(anterior);
+    return { classe: "atencao", icone: mudou ? "duvida" : s.icone, rotulo: mudou ? "Versão anterior" : s.rotulo,
+      texto: mudou ? "O código ou a base mudou desde a última revisão." : anterior.auditoria.revisao?.motivo || "Confira o resultado da revisão antes de continuar." };
+  }
   if (pr.checks === "falhou") return { classe: "atencao", icone: "espera", rotulo: "Checks falharam", texto: "Os checks falharam. Corrija antes de pedir revisão.", tarefa: "pr-corrigir", acao: "Delegar a correção" };
   if (pr.revisao === "CHANGES_REQUESTED") return { classe: "atencao", icone: "espera", rotulo: "Pede mudanças", texto: "A revisão pediu mudanças.", tarefa: "pr-corrigir", acao: "Delegar a correção" };
   if (pr.rascunho) return { classe: "", icone: "prs", rotulo: "Rascunho", texto: "Ainda é um rascunho." };
   if (pr.checks === "pendente") return { classe: "", icone: "curso", rotulo: "Checks rodando", texto: "Os checks ainda estão rodando." };
+  if (pr.checks !== "ok") return { classe: "", icone: "duvida", rotulo: "Sem checks", texto: "Nenhum check confirmado. Confira a integração contínua antes de mesclar." };
   if (pr.revisao === "APPROVED") return { classe: "atencao", icone: "feito", rotulo: "Pronto para mesclar", texto: "Aprovado e com os checks em ordem. Falta só mesclar.", tarefa: "pr-concluir", acao: "Delegar o merge" };
   return { classe: "", icone: "prs", rotulo: "Falta revisar", texto: "Os checks estão em ordem. Falta revisar.", tarefa: "pr-revisar", acao: "Delegar a revisão" };
 }
@@ -33,11 +45,25 @@ function linhaPr(pr) {
     </button>`;
 }
 
-function detalhePr(pr) {
+function botoesPr(pr, ativa, anterior, r) {
+  if (ativa) return `<button class="primario" data-acao="ir-execucao" data-id="${esc(ativa.id)}">Acompanhar execução</button>`;
+  const anteriorId = esc(anterior?.id);
+  const ver = anterior ? `<button data-acao="ir-execucao" data-id="${anteriorId}">Ver revisão</button>` : "";
+  const acao = anterior && !versaoAnterior(anterior) && anterior.auditoria.revisao?.decisao === "parcial" ? "Retomar revisão" : "Revisão supervisionada";
+  const delegar = r.tarefa && r.tarefa !== "pr-revisar";
+  return `<button class="${delegar ? "" : "primario"}" data-acao="auditar-pr" data-numero="${pr.numero}" data-id="${anteriorId}">${acao}</button>
+    ${ver}
+    <button class="${delegar ? "primario" : ""}" data-acao="delegar" data-tipo="pr" data-numero="${pr.numero}" data-tarefa="${r.tarefa || ""}">${delegar ? r.acao : "Outras tarefas"}</button>`;
+}
+
+export function detalhePr(pr) {
   const r = resumoDoPr(pr);
   const etapa = faseDoFluxo("revisar")?.etapas.find((e) => e.tipo === "ia");
   const ativa = execucaoDoPr(pr);
+  const anterior = auditoriaDoPr(pr);
   const fatos = [
+    pr.sha && ["Commit", `<code>${esc(pr.sha.slice(0, 10))}</code>`],
+    anterior && ["Orquestra", esc(versaoAnterior(anterior) ? "Versão anterior" : situacao(anterior).rotulo)],
     ["Branch", `<code>${esc(pr.branch)}</code>`],
     ["Checks", CHECKS[pr.checks] || esc(pr.checks)],
     ["Revisão", REVISAO[pr.revisao] || "não pedida"],
@@ -50,7 +76,7 @@ function detalhePr(pr) {
     <h2>${esc(pr.titulo)}</h2>
     <p class="explicacao">${esc(r.texto)}</p>
     <div class="botoes acoes">
-      ${ativa ? `<button class="primario" data-acao="ir-execucao" data-id="${esc(ativa.id)}">Acompanhar execução</button>` : `<button class="primario" data-acao="delegar" data-tipo="pr" data-numero="${pr.numero}" data-tarefa="${r.tarefa || ""}">${r.acao || "Delegar a um agente"}</button>`}
+      ${botoesPr(pr, ativa, anterior, r)}
       ${linkExterno(pr.url, "Abrir no GitHub", "botao")}
     </div>
     <dl class="fatos">${fatos.map(([nome, valor]) => `<div><dt>${nome}</dt><dd>${valor}</dd></div>`).join("")}</dl>`;
@@ -78,6 +104,7 @@ export function renderPrs() {
 export const ABA_PRS = { id: "prs", rotulo: "Pull requests", curto: "PRs", icone: "prs", carregar: carregarGithub, render: renderPrs };
 
 export const ACOES_PRS = {
+  "auditar-pr": abrirAuditoria,
   "abrir-pr": (d) => {
     estado.prAberto = Number(d.numero);
     estado.detalheAberto = true;

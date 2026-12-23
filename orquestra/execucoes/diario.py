@@ -23,6 +23,11 @@ def iniciar(execucao):
                       (dados["id"], dados["projeto"], dados["inicio"], json.dumps(dados)))
 
 
+def atualizar(execucao):
+    with _banco() as banco:
+        banco.execute("UPDATE em_curso SET resumo = ? WHERE id = ?", (json.dumps(execucao.resumo()), execucao.id))
+
+
 def concluir(identificador):
     with _banco() as banco:
         banco.execute("DELETE FROM em_curso WHERE id = ?", (identificador,))

@@ -25,16 +25,21 @@ def gravar(registro, linhas):
 def registros():
     arquivo = _arquivo_historico()
     if not arquivo.exists():
-        return []
-    resultado = []
-    with arquivo.open(encoding="utf-8", errors="replace") as fonte:
-        recentes = deque(fonte, maxlen=LIMITE_REGISTROS)
-    for linha in recentes:
-        try:
-            resultado.append(json.loads(linha))
-        except json.JSONDecodeError:
-            continue
-    return resultado
+        return
+    with arquivo.open("rb") as fonte:
+        posicoes = deque(maxlen=LIMITE_REGISTROS)
+        posicao = 0
+        for linha in fonte:
+            posicoes.append(posicao)
+            posicao += len(linha)
+        if not posicoes:
+            return
+        fonte.seek(posicoes[0])
+        for _ in posicoes:
+            try:
+                yield json.loads(fonte.readline().decode("utf-8", "replace"))
+            except json.JSONDecodeError:
+                continue
 
 
 def registro(identificador):

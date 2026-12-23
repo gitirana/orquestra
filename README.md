@@ -1,6 +1,6 @@
 # orquestra
 
-A **Central** prioriza pendências, permite buscar por agente ou issue e sinaliza execuções sem confirmação após uma interrupção. Consulte o [guia de revisão supervisionada](docs/revisao-supervisionada.md) para testar o piloto opcional.
+Em **Pull requests**, escolha **Revisão supervisionada** para conferir o diff e selecionar as partes que serão enviadas ao Claude Code. Em **Agora**, acompanhe achados, cobertura e versão. Use **Preparar correção** para conferir e autorizar uma alteração em uma worktree separada. Opcionalmente, rode os testes, peça revisão independente ao Codex e autorize uma segunda tentativa. O painel não publica a correção. Consulte o [guia de revisão supervisionada](docs/revisao-supervisionada.md).
 
 Painel local para gerenciar projetos e orquestrar os agentes de IA de cada fase do workflow (Claude Code, Antigravity CLI, Codex CLI), com foco em gastar o mínimo de tokens.
 

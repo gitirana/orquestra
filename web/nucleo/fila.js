@@ -33,16 +33,17 @@ export function devolver(id) {
   gravarDispensadas();
 }
 
-export const revisaoDe = (e) => e.tentativas?.findLast((t) => t.revisao)?.revisao;
+export const revisaoDe = (e) => e.auditoria?.revisao || e.tentativas?.findLast((t) => t.revisao)?.revisao;
 
 const mesmaTarefa = (a, b) => a.projeto === b.projeto && !b.simulada && a.alvo?.numero === b.alvo?.numero && (a.acao || a.titulo) === (b.acao || b.titulo);
 
 export function superada(e) {
+  if (e.correcao) return false;
   return estado.execucoes.some((outra) => outra.inicio > e.inicio && ["ok", "rodando", ...EXIGEM_ATENCAO].includes(outra.status) && mesmaTarefa(e, outra));
 }
 
 export function corrigidaDepois(e) {
-  return Boolean(e.alvo?.numero) && estado.execucoes.some((outra) => outra.acao === "corrigir" && outra.status === "ok" && !outra.simulada && outra.inicio > e.inicio && outra.projeto === e.projeto && outra.alvo?.numero === e.alvo.numero);
+  return !e.auditoria && Boolean(e.alvo?.numero) && estado.execucoes.some((outra) => outra.acao === "corrigir" && outra.status === "ok" && !outra.simulada && outra.inicio > e.inicio && outra.projeto === e.projeto && outra.alvo?.numero === e.alvo.numero);
 }
 
 export function grupo(e) {
@@ -70,9 +71,16 @@ const SITUACOES = {
   "sem executor": ["Sem agente disponível", "espera"],
   "sem confirmação": ["Sem confirmação", "duvida"],
 };
-const DECISOES = { aprovada: ["Aprovada", "feito"], corrigir: ["Pede correção", "espera"], bloqueada: ["Bloqueada", "espera"], invalida: ["Resposta inválida", "espera"] };
+const DECISOES = { parcial: ["Revisão parcial", "espera"], desatualizada: ["Versão anterior", "duvida"], aprovada: ["Aprovada", "feito"], corrigir: ["Pede correção", "espera"], bloqueada: ["Bloqueada", "espera"], invalida: ["Resposta inválida", "espera"] };
+
+export function versaoAnterior(e) {
+  const pr = (e.auditoria || e.correcao) && estado.github?.prs?.find((p) => p.numero === e.alvo.numero);
+  return Boolean(pr && (pr.sha !== e.alvo.sha || pr.base !== e.alvo.base));
+}
 
 export function situacao(e) {
+  if (["ok", "pendente"].includes(e.status) && versaoAnterior(e)) return { rotulo: "Versão anterior", icone: "duvida", grupo: grupo(e) };
+  if (e.correcao && e.status === "pendente") return { rotulo: "Conferir correção", icone: "espera", grupo: grupo(e) };
   const revisao = ["pendente", "ok"].includes(e.status) && revisaoDe(e);
   const [rotulo, icone] = (revisao && DECISOES[revisao.decisao]) || SITUACOES[e.status] || [e.status, "parado"];
   return { rotulo, icone, grupo: grupo(e) };

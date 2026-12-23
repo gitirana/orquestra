@@ -46,3 +46,11 @@ class TesteDiario(unittest.TestCase):
             with self.assertRaises(ValueError):
                 execucoes.iniciar_terminal(self.projeto, "teste", "acao", [], ["x"])
         self.assertFalse(diario.pendentes())
+
+    def test_historico_limita_linhas_e_ordena_por_inicio(self):
+        for i in (0, 4, 2, 3):
+            registro = self.item.registro_final("ok") | {"id": str(i), "inicio": i, "titulo": "ação"}
+            historico.gravar(registro, [])
+        with patch.object(historico, "LIMITE_REGISTROS", 3):
+            self.assertIsNone(historico.registro("0"))
+            self.assertEqual([x["id"] for x in execucoes.listar("teste", 2)], ["4", "3"])

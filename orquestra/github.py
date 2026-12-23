@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import gh, triagem
 
-CAMPOS_PR = "number,title,url,headRefName,isDraft,reviewDecision,statusCheckRollup,updatedAt,author"
+CAMPOS_PR = "number,title,url,headRefName,headRefOid,baseRefOid,isDraft,reviewDecision,statusCheckRollup,updatedAt,author"
 CAMPOS_ISSUE = "number,title,url,labels,updatedAt,assignees,body"
 FALHAS = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"}
 SUCESSOS = {"SUCCESS", "NEUTRAL", "SKIPPED"}
@@ -53,6 +53,8 @@ def _pr(dados, status):
         "titulo": dados["title"],
         "url": dados["url"],
         "branch": dados["headRefName"],
+        "sha": dados.get("headRefOid"),
+        "base": dados.get("baseRefOid"),
         "rascunho": dados.get("isDraft", False),
         "revisao": dados.get("reviewDecision") or "",
         "checks": _checks(dados.get("statusCheckRollup")),

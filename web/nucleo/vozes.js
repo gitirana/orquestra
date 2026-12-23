@@ -16,7 +16,7 @@ export const ORDEM_DAS_VOZES = [...VOZES, LOCAL].map((v) => v.id);
 export const VOZES_CLAUDE = ["opus", "sonnet", "haiku", "claude"];
 
 const NOMES_DE_ACAO = {
-  tarefa: "Implementar", revisar: "Revisar", corrigir: "Corrigir", pr: "Abrir PR", entregar: "Entregar", spec: "Escrever spec",
+  "corrigir-pr": "Corrigir em pasta isolada", "auditar-pr": "Revisar PR", tarefa: "Implementar", revisar: "Revisar", corrigir: "Corrigir", pr: "Abrir PR", entregar: "Entregar", spec: "Escrever spec",
   clarificar: "Clarificar spec", plano: "Planejar", subissues: "Criar sub-issues", design: "Extrair design", docs: "Documentar",
   pequena: "Ajuste pequeno", verificar: "Verificar", converge: "Convergir spec", commit: "Escrever commit", texto: "Escrever texto", auditar: "Auditar diff", confirmar: "Sua confirmação",
 };

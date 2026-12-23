@@ -1,9 +1,11 @@
+import heapq
 import re
 import threading
 
 from .. import erros, processos
 from ..motor import Projeto
-from . import diario, historico
+from . import correcao, diario, historico
+from .auditoria import preparar_execucao, rodar_auditoria
 from .cadeia import montar_cadeia, montar_comando
 from .executor import aguardar_terminal, rodar_agente, rodar_comando
 from .modelo import RODANDO, TIPO_AGENTE, TIPO_FLUXO, Execucao, FalhaExecucao, SemExecutor
@@ -11,7 +13,7 @@ from .rota import rodar_rota
 from .estatisticas import agregar
 
 __all__ = [
-    "Execucao", "FalhaExecucao", "SemExecutor", "cancelar", "detalhe", "iniciar_agente", "iniciar_comando",
+    "Execucao", "FalhaExecucao", "SemExecutor", "cancelar", "detalhe", "iniciar_agente", "iniciar_auditoria", "iniciar_comando", "iniciar_correcao",
     "em_andamento", "iniciar_rota", "iniciar_terminal", "listar", "montar_cadeia", "montar_comando", "uso",
 ]
 
@@ -36,6 +38,8 @@ def _acompanhar(execucao, alvo, argumentos):
 
 def _disparar(execucao, alvo, *argumentos, registrado=False):
     with _trava:
+        if (execucao.auditoria or execucao.correcao) and any(e.auditoria or e.correcao for e in _ativas.values()):
+            raise erros.Conflito("Aguarde a revisão ou correção em curso para limitar o uso de memória.")
         if not registrado:
             diario.iniciar(execucao)
         _ativas[execucao.id] = execucao
@@ -44,8 +48,19 @@ def _disparar(execucao, alvo, *argumentos, registrado=False):
     except RuntimeError:
         with _trava:
             _ativas.pop(execucao.id, None)
+        if not registrado:
+            diario.concluir(execucao.id)
         raise
     return execucao.resumo()
+
+
+def iniciar_correcao(projeto, plano, assinatura, pedido=None):
+    return _disparar(correcao.criar(projeto, plano, assinatura, pedido), correcao.rodar, plano)
+
+
+def iniciar_auditoria(projeto, plano, pedido):
+    execucao = preparar_execucao(projeto, plano, pedido)
+    return _disparar(execucao, rodar_auditoria, plano)
 
 
 def iniciar_agente(projeto, titulo, alvo, cadeia, prompt, modo):
@@ -109,11 +124,18 @@ def cancelar(identificador):
 def listar(projeto=None, limite=LIMITE_LISTAGEM):
     with _trava:
         atuais = {e.id: e.resumo() for e in _ativas.values()}
-    todos = {r["id"]: r for r in diario.pendentes(projeto, limite=limite)}
-    todos.update((r["id"], r) for r in historico.registros())
-    todos.update(atuais)
-    lista = [r for r in todos.values() if not projeto or r["projeto"] == projeto]
-    return sorted(lista, key=lambda r: r["inicio"], reverse=True)[:limite]
+    pendentes = {r["id"]: r for r in diario.pendentes(projeto, limite=limite)}
+
+    def candidatos():
+        for registro in historico.registros():
+            identificador = registro["id"]
+            pendentes.pop(identificador, None)
+            if identificador not in atuais and (not projeto or registro["projeto"] == projeto):
+                yield registro
+        pendentes.update(atuais)
+        yield from (r for r in pendentes.values() if not projeto or r["projeto"] == projeto)
+
+    return heapq.nlargest(limite, candidatos(), key=lambda r: r["inicio"])
 
 
 def detalhe(identificador, desde=0):

@@ -29,7 +29,7 @@ function separar(lista) {
 function corresponde(e) {
   const termo = normalizar(busca.trim());
   if (!termo) return true;
-  return normalizar([tituloDaExecucao(e), e.titulo, e.agente, vozDaExecucao(e).nome, e.acao, e.id, numeroDaIssue(e) ? `#${numeroDaIssue(e)}` : "", revisaoDe(e)?.motivo].join(" ")).includes(termo);
+  return normalizar([tituloDaExecucao(e), e.titulo, e.agente, vozDaExecucao(e).nome, e.acao, e.id, e.alvo?.sha, e.alvo?.base, numeroDaIssue(e) ? `#${numeroDaIssue(e)}` : "", revisaoDe(e)?.motivo].join(" ")).includes(termo);
 }
 
 export function manchete({ atencao, curso }) {

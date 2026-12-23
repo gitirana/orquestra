@@ -1,4 +1,5 @@
-from .. import cerebro, execucoes, resumos, tarefas
+from .. import auditoria, cerebro, execucoes, resumos, tarefas
+from ..execucoes.validacao import opcoes
 from .roteador import inteiro_ou_nada, projeto_ou_404
 
 
@@ -19,6 +20,32 @@ def _titulo(tarefa, alvo):
 
 
 def registrar(roteador):
+    achado = r"/api/projetos/(\w+)/revisoes/(\w+)/achados/(\d+)/correcao"
+
+    @roteador.rota("GET", achado)
+    def previa_correcao(requisicao, identificador, origem, indice):
+        projeto = projeto_ou_404(identificador)
+        plano = execucoes.correcao.preparar(projeto, origem, int(indice))
+        return {k: plano[k] for k in ("achado", "prompt", "assinatura", "alvo")} | {"perfis": opcoes(projeto)}
+
+    @roteador.rota("POST", achado)
+    def corrigir(requisicao, identificador, origem, indice):
+        projeto = projeto_ou_404(identificador)
+        plano = execucoes.correcao.preparar(projeto, origem, int(indice))
+        return execucoes.iniciar_correcao(projeto, plano, requisicao.corpo["assinatura"], requisicao.corpo)
+
+    caminho = r"/api/projetos/(\w+)/prs/(\d+)/auditoria"
+
+    @roteador.rota("GET", caminho)
+    def previa(requisicao, identificador, numero):
+        return auditoria.preparar(projeto_ou_404(identificador), int(numero)).previa()
+
+    @roteador.rota("POST", caminho)
+    def auditar(requisicao, identificador, numero):
+        projeto = projeto_ou_404(identificador)
+        plano = auditoria.preparar(projeto, int(numero))
+        return execucoes.iniciar_auditoria(projeto, plano, requisicao.corpo)
+
     @roteador.rota("POST", r"/api/projetos/(\w+)/delegar")
     def delegar(requisicao, identificador):
         corpo = requisicao.corpo

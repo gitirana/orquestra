@@ -18,6 +18,59 @@ O painel grava um resumo em `estado.sqlite3` na pasta de dados do Orquestra ante
 
 **Sem confirmação** indica uma entrada sem conclusão conhecida e sem processo acompanhado por esta instância. Outro painel pode estar acompanhando o trabalho. Confira o terminal, a branch e o diff antes de repetir qualquer ação. O painel não reinicia o processo. O registro pendente permanece no banco se a execução nunca terminar. O histórico carregado considera até 2.000 linhas. A execução direta pela CLI permanece fora desse controle.
 
+## Revisão de pull requests
+
+1. Cadastre a pasta e o repositório no formato dono/repo. Use o gh autenticado com acesso de leitura e o Claude Code autenticado com suporte a `--tools`, `--strict-mcp-config` e `--no-session-persistence`.
+2. Abra **Pull requests**, escolha o PR e clique em **Revisão supervisionada**. A prévia consulta o GitHub sem iniciar o modelo. Confira o SHA, o texto completo e a estimativa de tokens. Comece por uma parte ou selecione todas.
+3. Clique em **Iniciar revisão** para enviar ao provedor apenas as partes selecionadas. Uma chamada por parte, em sequência, usando Sonnet ou Haiku em um diretório temporário. A revisão usa o contrato `revisao.v1`, sem ferramentas internas de edição, checkout, publicação ou fallback automático. A estimativa considera quatro caracteres por token e exclui a resposta e as instruções internas da CLI.
+4. Em **Agora**, consulte os achados e a cobertura. Se faltar alguma parte, use **Conferir e retomar**. O painel reaproveita resultados válidos da execução escolhida apenas com o mesmo projeto, repositório, PR, base, SHA, modelo e conteúdo dos prompts. Desmarque a opção de reaproveitamento para recomeçar.
+5. Confira os checks e peça revisão independente antes de decidir sobre a entrega. A revisão supervisionada não executa testes, não publica aprovação no GitHub e não libera merge. O menu **Outras tarefas** mantém as delegações antigas, que podem editar e publicar. Leia o prompt antes de confirmar.
+
+A comparação usa os dois commits do GitHub e confere quantidades de arquivos e linhas. Diffs acima de 1 MB, binários, incompletos ou inválidos exigem intervenção. Partes de até 40.000 bytes de diff preservam arquivos inteiros quando possível. Arquivos maiores são divididos por linha. Cada parte é analisada isoladamente, por isso dependências entre partes podem passar despercebidas.
+
+O painel confere os commits antes de cada chamada e no fim. Mudanças interrompem a execução. Respostas inválidas e bloqueios interrompem os próximos envios. Achados de partes anteriores permanecem no resultado. Uma revisão parcial nunca aprova o conjunto. Cada resposta concluída atualiza o diário SQLite. Em caso de queda do painel, confira a execução sem confirmação antes de iniciar outra. A retomada usa o histórico concluído, inclusive execuções com erro ou canceladas, sem reiniciar processos automaticamente.
+
+## Correção isolada por achado
+
+1. Em **Agora**, abra uma revisão de PR que pede correção. Em um achado, clique em **Preparar correção**. O clone cadastrado precisa conter os commits do PR e da base com histórico suficiente para encontrar o ancestral comum. O painel não busca commits automaticamente.
+2. Confira o arquivo e o trecho de até 40 linhas antes e depois da linha indicada. **Autorizar correção** envia o trecho e o problema ao Sonnet. O painel confere os commits novamente e só aceita uma substituição literal única que inclua a linha apontada. O arquivo deve ser regular, fazer parte do diff, ter até 500 KB e conter texto UTF-8.
+3. O Orquestra cria uma worktree Git em HEAD destacado no commit do PR. A pasta fica em `worktrees/<id>-<tentativa>` dentro da pasta de dados. Cada tentativa parte do commit original. Correções separadas não são acumuladas.
+4. O registro mostra o caminho, o diff e o resultado de `git diff --check`. Arquivos Python e JSON passam também por validação de sintaxe. O estado **Conferir correção** mantém a decisão com você. A suíte e a revisão independente dependem das opções autorizadas. O commit, o push e o merge continuam manuais.
+5. Confira alterações com `git -C "<pasta isolada>" diff`. Preserve as mudanças que quiser aproveitar antes de remover uma pasta. Quando ela estiver limpa, execute `git worktree remove "<pasta isolada>"` no clone cadastrado. Arquivar um aviso não remove arquivos. Em caso de interrupção, confira a pasta antes de repetir.
+
+Uma worktree separa a área de trabalho, mas compartilha o repositório Git. Use clones confiáveis. A proposta do modelo passa pelo mesmo executor sem ferramentas da revisão e o painel aplica a substituição localmente. Nenhum comando sugerido pelo modelo é executado.
+
+## Testes e revisão independente
+
+Em **Preparar correção**, selecione a validação antes de autorizar o Sonnet. Por padrão, somente a conferência do diff e a verificação de sintaxe disponível são executadas. O servidor aceita apenas os perfis indicados abaixo, sem comandos livres.
+
+| Perfil | Comandos em sequência | Pré-requisitos |
+| --- | --- | --- |
+| Python | `python -m unittest discover tests` | Projetos com testes em `tests` no ambiente Python do painel |
+| Buffd unitário | `flutter pub get` na raiz e `dart test --concurrency=1 test/unit` em `packages/buffd_server` | SDKs Flutter e Dart do projeto |
+| Buffd servidor | `flutter pub get` na raiz e `dart test --concurrency=1` em `packages/buffd_server` | Além dos SDKs, banco de teste isolado e configuração Serverpod |
+
+Os perfis do Buffd aparecem para `gitirana/buffd`. Um valor aleatório de `SERVERPOD_PASSWORD_emailSecretHashPepper` vale apenas durante os subprocessos de teste daquela tentativa. O painel não sobe PostgreSQL nem fornece credenciais de banco. A suíte do servidor não cobre o app Flutter, os testes visuais ou o restante do CI.
+
+**Execute testes somente de PRs confiáveis.** O código testado roda com as permissões locais da sua conta e pode acessar recursos da máquina. A worktree não é um ambiente de segurança. Cada comando de teste e cada revisão do Codex tem limite de dez minutos. O registro guarda os últimos 12.000 bytes de saída por comando de teste. Confira a saída antes de compartilhar.
+
+- **Revisão independente** exige Codex CLI autenticado. Depois do sucesso dos testes, o painel envia ao Codex o problema original e o diff local de até 40.000 bytes. A CLI roda em pasta temporária com `--sandbox read-only`. O painel valida a última resposta pelo contrato de revisão. A decisão é sobre a correção local, nunca sobre o PR inteiro.
+- **Segunda tentativa** autoriza no máximo duas propostas ao todo. Uma falha de teste reconhecida ou um pedido de correção pelo Codex pode iniciar nova tentativa a partir do mesmo commit em outra pasta. O Sonnet recebe a proposta anterior e o motivo, sem a saída bruta dos testes. Falta de configuração identificada, suíte vazia, mudança do PR ou do diff rastreado, cancelamento, revisão bloqueada ou resposta inválida interrompem o ciclo.
+- **Evidências** ficam em Agora. Cada tentativa registra duração, pasta, identificação do diff, testes, resultado, checks consultados no GitHub e parecer quando disponível. O custo é o informado pelo Claude, em dólares. Tokens do Codex aparecem quando a CLI fornece o evento de uso. Uma autorização humana inicia o ciclo. O resultado permanece para decisão humana inclusive quando aprovado.
+
+## Memória e testes
+
+O painel admite uma revisão supervisionada ou correção por vez por instância. As partes são processadas em sequência. As demais delegações e terminais continuam independentes. O histórico guarda em memória as posições das últimas 2.000 linhas, lê os registros individualmente e seleciona os 100 mais recentes para o painel.
+
+Execute em sequência os comandos abaixo na raiz do Orquestra.
+
+```bash
+python -m unittest discover tests
+node --max-old-space-size=64 tests/central.mjs
+```
+
+Quando o sistema impede a criação de sockets, os testes HTTP usam o manipulador real com requisições em memória. Nesse caso somente o teste de disputa de porta é ignorado.
+
 ## Piloto local
 
 O piloto usa Python 3.10+, Git e Claude Code autenticado. A configuração normal do projeto permanece intacta. Use uma cópia Git do Orquestra com HEAD e uma alteração rastreada conhecida, sem segredos. O diff será enviado ao provedor ao executar a auditoria real. Arquivos novos sem rastreamento ficam fora da análise.
@@ -47,4 +100,4 @@ Limites de 64 mil caracteres na resposta, 500 no motivo e 15 achados. Cada achad
 
 ## Próximas decisões
 
-Vincular resultados ao SHA e ao executor, estender o registro de início e fim para transições por etapa e isolar alterações por worktree antes de habilitar correção automática. Exigir revisão independente e CI verde. No Buffd, criar uma rota separada para o diff do PR 96. Comparar tempo até a decisão, intervenções e regressões no mesmo commit.
+Validar o fluxo com as CLIs autenticadas e o banco descartável do Buffd. Exigir uma nova revisão e CI verde no commit publicado antes de qualquer entrega. Comparar tempo até a decisão, intervenções e regressões no mesmo commit.

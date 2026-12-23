@@ -1,8 +1,9 @@
+import { abrirCorrecao } from "../dialogos/auditoria.js";
 import { api } from "../nucleo/api.js";
 import { aviso } from "../nucleo/aviso.js";
 import { $, esc } from "../nucleo/dom.js";
 import { estado, faseDoFluxo, rodando } from "../nucleo/estado.js";
-import { corrigidaDepois, grupo, podeRepetir, revisaoDe, situacao, superada } from "../nucleo/fila.js";
+import { corrigidaDepois, grupo, podeRepetir, revisaoDe, situacao, superada, versaoAnterior } from "../nucleo/fila.js";
 import { duracao, numero as formatarNumero, quando } from "../nucleo/formato.js";
 import { abaGithubAberta } from "../nucleo/github.js";
 import { abrirExecucao, renderAbaAtual, renderLateral } from "../nucleo/navegacao.js";
@@ -28,8 +29,38 @@ export function resumoUso(uso) {
   return uso.prompt_caracteres ? `prompt de ${formatarNumero(uso.prompt_caracteres)} caracteres` : "";
 }
 
+const RESULTADOS = {
+  manual: "Confira o diff e rode a suíte do projeto.",
+  testada: "Os testes passaram. A revisão independente ainda está pendente.",
+  aprovada: "Os testes passaram e o Codex aprovou o diff local. A decisão de publicar é sua.",
+  corrigir: "O Codex encontrou problemas. Confira os achados antes de continuar.",
+  falhou: "A suíte falhou. Confira o registro dos testes.",
+  ambiente: "A execução dos testes falhou. Verifique a configuração e as dependências.",
+  "sem testes": "Nenhum teste executado foi confirmado.",
+  bloqueada: "O Codex não conseguiu concluir a revisão.",
+  invalida: "A resposta do Codex não passou na validação.",
+};
+
+function evidencias(correcao) {
+  return (correcao.rodadas || []).map((r) => {
+    const testes = (r.testes || []).map((t) => `<p><code>${esc(t.comando)}</code> · ${esc(t.resultado)} · ${esc(t.segundos)} s</p>`).join("");
+    const achados = (r.revisao?.achados || []).map((a) => `<p><code>${esc(a.arquivo)}:${esc(a.linha)}</code> ${esc(a.problema)}</p>`).join("");
+    return `<details open><summary>Tentativa ${r.numero} · ${esc(r.resultado)}${r.segundos != null ? " · " + r.segundos + " s" : ""}</summary>
+      ${r.pasta ? `<code>${esc(r.pasta)}</code>` : ""}
+      ${testes}
+      ${r.custo_sonnet != null ? `<p class="meta">Sonnet · US$ ${Number(r.custo_sonnet).toFixed(4)}</p>` : ""}
+      ${r.tokens_codex != null ? `<p class="meta">Codex · ${formatarNumero(r.tokens_codex)} tokens</p>` : ""}
+      ${r.revisao ? `<p>Codex · ${esc(r.revisao.motivo)}</p>${achados}` : ""}
+      ${r.checks ? `<p class="meta">Checks no PR · ${esc(r.checks)}</p>` : ""}
+    </details>`;
+  }).join("");
+}
+
 function explicacao(e) {
+  if (e.correcao && e.status === "pendente" && versaoAnterior(e)) return "A base ou o PR mudou. Esta correção pertence à versão anterior.";
+  if (e.correcao && e.status === "pendente") return RESULTADOS[e.correcao.rodadas?.at(-1)?.resultado] || RESULTADOS.manual;
   const revisao = revisaoDe(e);
+  if (versaoAnterior(e) && e.status !== "rodando") return "Esta revisão pertence a outra versão. Confira o diff atual antes de continuar.";
   if (e.status === "pendente" && corrigidaDepois(e)) return "A correção já foi feita. Falta revisar de novo para liberar a entrega.";
   if (revisao && ["pendente", "ok"].includes(e.status)) return revisao.motivo;
   if (e.status === "erro") return "O agente parou com erro. O registro abaixo mostra onde.";
@@ -45,6 +76,17 @@ function botaoFluxo(rotulo, fase, e, principal) {
 
 function botoesDaExecucao(e) {
   if (e.status === "rodando") return `<button data-acao="cancelar-execucao" data-id="${esc(e.id)}">Cancelar execução</button>`;
+  if (e.correcao) {
+    const origem = execucaoPorId(e.correcao.origem);
+    const ver = origem ? `<button data-acao="ir-execucao" data-id="${esc(origem.id)}">Ver revisão original</button>` : "";
+    return ver + (grupo(e) === "atencao" ? `<button data-acao="dispensar" data-id="${esc(e.id)}">Arquivar aviso</button>` : "");
+  }
+  if (e.auditoria) {
+    const deixar = grupo(e) === "atencao" ? `<button data-acao="dispensar" data-id="${esc(e.id)}">Deixar para lá</button>` : "";
+    if (e.status === "sem confirmação" || superada(e)) return deixar;
+    const rotulo = versaoAnterior(e) || e.status === "ok" ? "Nova revisão" : "Conferir e retomar";
+    return `<button class="primario" data-acao="auditar-pr" data-numero="${e.alvo.numero}" data-id="${esc(e.id)}">${rotulo}</button>` + deixar;
+  }
   if (grupo(e) === "atencao") {
     const deixar = `<button data-acao="dispensar" data-id="${esc(e.id)}">Deixar para lá</button>`;
     const corrigir = revisaoDe(e)?.decisao === "corrigir" && e.status === "pendente" && e.alvo?.numero && faseDoFluxo("corrigir");
@@ -62,11 +104,28 @@ function botoesDaExecucao(e) {
 
 function htmlAchados(e) {
   const achados = revisaoDe(e)?.achados || [];
+  if (e.correcao) {
+    const { achado, pasta } = e.correcao;
+    return `<p><code>${esc(achado.arquivo)}:${achado.linha}</code> · ${esc(achado.problema)}</p>${evidencias(e.correcao) || (pasta ? `<h3>Pasta isolada</h3><code>${esc(pasta)}</code>` : "")}`;
+  }
   if (!achados.length) return "";
-  return `<h3>${achados.length === 1 ? "O que corrigir" : `${achados.length} pontos para corrigir`}</h3><ul class="achados">${achados.map((a) => `<li><code>${esc(a.arquivo)}:${esc(a.linha)}</code><span>${esc(a.problema)}</span></li>`).join("")}</ul>`;
+  const pode = e.auditoria && e.status === "pendente" && revisaoDe(e).decisao === "corrigir" && !versaoAnterior(e) && !superada(e);
+  const corrigir = (i) => pode ? `<button class="mini" data-acao="corrigir-achado" data-id="${esc(e.id)}" data-indice="${i}">Preparar correção</button>` : "";
+  return `<h3>${achados.length === 1 ? "O que corrigir" : `${achados.length} pontos para corrigir`}</h3><ul class="achados">${achados.map((a, i) => `<li><code>${esc(a.arquivo)}:${esc(a.linha)}</code><span>${esc(a.problema)}</span>${corrigir(i)}</li>`).join("")}</ul>`;
+}
+
+function htmlAuditoria(e) {
+  if (!e.auditoria) return "";
+  const { sha, base, total, repositorio } = e.alvo;
+  const { resultados, checks } = e.auditoria;
+  const validas = Object.values(resultados).filter((r) => ["aprovada", "corrigir"].includes(r.decisao)).length;
+  const linhas = Object.entries(resultados).map(([i, r]) => `<li><strong>Parte ${esc(i)} · ${esc(r.decisao)}</strong><span>${esc(r.motivo)}</span></li>`);
+  return `<p class="meta">${esc(repositorio)} · base <code title="${esc(base)}">${esc(base.slice(0, 10))}</code> → <code title="${esc(sha)}">${esc(sha.slice(0, 10))}</code>${checks ? " · Checks: " + esc(checks) : ""}</p>
+    <details><summary>${validas} de ${total} partes revisadas</summary><ol class="achados">${linhas.join("")}</ol></details>`;
 }
 
 function htmlCaminho(e) {
+  if (e.auditoria) return "";
   const partes = trechos(e, Date.now() / 1000);
   if (partes.length < 2) return "";
   const texto = (parte, ultimo) => {
@@ -91,6 +150,7 @@ export function htmlDetalhe(e) {
     <h2>${esc(tituloDaExecucao(e))}</h2>
     <p class="meta">${numero ? `${url ? linkExterno(url, `#${numero}`) : `#${numero}`} · ` : ""}${esc(meta.join(" · "))}</p>
     ${texto ? `<p class="explicacao">${esc(texto)}</p>` : ""}
+    ${htmlAuditoria(e)}
     ${htmlAchados(e)}
     ${botoes ? `<div class="botoes acoes">${botoes}</div>` : ""}
     ${htmlCaminho(e)}
@@ -100,7 +160,7 @@ export function htmlDetalhe(e) {
 }
 
 function assinatura(e) {
-  return JSON.stringify([e.id, e.status, e.tentativas, grupo(e), superada(e), corrigidaDepois(e), resumoDaExecucao(e.id), tituloDaExecucao(e), Boolean(estado.fluxo), entregaPendente({ numero: e.alvo?.numero }, e.id)?.nome]);
+  return JSON.stringify([e.id, e.status, e.tentativas, e.correcao?.rodadas, versaoAnterior(e), grupo(e), superada(e), corrigidaDepois(e), resumoDaExecucao(e.id), tituloDaExecucao(e), Boolean(estado.fluxo), entregaPendente({ numero: e.alvo?.numero }, e.id)?.nome]);
 }
 
 export function atualizarDetalhe() {
@@ -165,6 +225,7 @@ function seguirFluxo(d) {
 }
 
 export const ACOES_EXECUCOES = {
+  "corrigir-achado": abrirCorrecao,
   "ir-execucao": (d) => abrirExecucao(d.id),
   "abrir-execucao": (d) => {
     estado.aberta = d.id;

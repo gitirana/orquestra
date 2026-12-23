@@ -109,6 +109,8 @@ def aguardar_terminal(execucao):
 
 
 def _registrar_resumo(execucao, registro):
+    if execucao.auditoria or execucao.correcao:
+        return
     if execucao.tipo != TIPO_AGENTE and not resumos.extrair_do_agente(execucao.linhas):
         return
     try:

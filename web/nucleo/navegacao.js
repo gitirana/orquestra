@@ -106,8 +106,8 @@ export function renderProjeto() {
 }
 
 function pedidosComuns(id, forcar) {
-  const pedidos = [api(`/api/execucoes?projeto=${id}`).then((e) => (estado.execucoes = e))];
-  if (!estado.fluxo || forcar) pedidos.push(api(`/api/projetos/${id}/fluxo`).then((f) => (estado.fluxo = f)));
+  const pedidos = [api(`/api/execucoes?projeto=${id}`).then((e) => { if (id === estado.atual) estado.execucoes = e; })];
+  if (!estado.fluxo || forcar) pedidos.push(api(`/api/projetos/${id}/fluxo`).then((f) => { if (id === estado.atual) estado.fluxo = f; }));
   return pedidos;
 }
 

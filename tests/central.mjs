@@ -89,3 +89,56 @@ assert.equal(total(fila), 20);
 assert.match(fila, /Mostrar mais 15/);
 assert.doesNotMatch(fila, /<nome>/);
 assert.equal(htmlPauta([], null), "");
+
+
+const { detalhePr } = await import("../web/abas/prs.js");
+const pr96 = { numero: 96, titulo: "Perfil", sha: "a".repeat(40), base: "b".repeat(40), url: "https://github.com/gitirana/buffd/pull/96", branch: "feat/perfil", checks: "ok", revisao: "APPROVED" };
+estado.github = { prs: [pr96], issues: [] };
+const alvo96 = { ...pr96, tipo: "pr", total: 2, repositorio: "gitirana/buffd", assinatura: "abc", arquivos: 3 };
+const parcial = { id: "revisao96", projeto:"a", agente: "claude:sonnet", titulo: "Revisar PR #96", acao: "auditar-pr", status: "pendente", inicio: 1000, fim: 1002, alvo: alvo96, tentativas: [],
+  auditoria: { resultados: { 1: { decisao: "aprovada", motivo: "<motivo>" } }, revisao: { decisao: "parcial", motivo: "Continuar", achados: [] } } };
+estado.execucoes = [parcial];
+assert.match(detalhePr(pr96), /Retomar revisão/);
+assert.doesNotMatch(detalhePr(pr96), /Delegar o merge/);
+assert.match(htmlDetalhe(parcial), /1 de 2 partes revisadas/);
+assert.match(htmlDetalhe(parcial), /&lt;motivo&gt;/);
+assert.doesNotMatch(htmlDetalhe(parcial), /data-fase="corrigir"/);
+parcial.status = "ok";
+parcial.auditoria.revisao.decisao = "aprovada";
+pr96.sha = "c".repeat(40);
+assert.match(detalhePr(pr96), /Versão anterior/);
+assert.doesNotMatch(detalhePr(pr96), /Delegar o merge/);
+assert.match(htmlDetalhe(parcial), /Versão anterior/);
+estado.execucoes = [];
+assert.doesNotMatch(detalhePr({ ...pr96, checks: "sem checks" }), /Delegar o merge/);
+const { aproveitaveis, htmlPrevia } = await import("../web/dialogos/auditoria.js");
+assert.deepEqual(aproveitaveis(parcial, alvo96, "sonnet"), [1]);
+assert.deepEqual(aproveitaveis(parcial, alvo96, "haiku"), []);
+assert.deepEqual(aproveitaveis(parcial, { ...alvo96, base: "outro" }, "sonnet"), []);
+assert.doesNotMatch(htmlPrevia({ alvo: alvo96, partes: ["diff --git a/x b/<script>"] }), /<script>/);
+
+pr96.sha = alvo96.sha;
+const corrigivel = { ...parcial, status: "pendente", auditoria: { ...parcial.auditoria, revisao } };
+estado.execucoes = [corrigivel];
+assert.match(htmlDetalhe(corrigivel), /data-acao="corrigir-achado"/);
+pr96.base = "e".repeat(40);
+assert.doesNotMatch(htmlDetalhe(corrigivel), /data-acao="corrigir-achado"/);
+pr96.base = alvo96.base;
+const isolada = { ...corrigivel, id: "isolada", acao: "corrigir-pr", auditoria: null, correcao: { origem: parcial.id, pasta: "<pasta>", achado: revisao.achados[0] } };
+assert.match(htmlDetalhe(isolada), /Conferir correção/);
+assert.match(htmlDetalhe(isolada), /&lt;pasta&gt;/);
+assert.doesNotMatch(htmlDetalhe(isolada), /data-acao="seguir-fluxo"/);
+
+const { htmlValidacao } = await import("../web/dialogos/auditoria.js");
+const validacao = htmlValidacao(["buffd-unitarios", "buffd-servidor"]);
+assert.match(validacao, /--concurrency=1/);
+assert.doesNotMatch(validacao, /checked|value="python"/);
+const ciclo = { ...isolada, correcao: { ...isolada.correcao, rodadas: [
+  { numero: 1, testes: [{ comando: "<teste>", resultado: "falhou", segundos: 3 }], resultado: "falhou" },
+  { numero: 2, revisao: { motivo: "<motivo>", achados: [] }, resultado: "aprovada" },
+] } };
+const relatorio = htmlDetalhe(ciclo);
+assert.match(relatorio, /Tentativa 1 · falhou/);
+assert.match(relatorio, /Tentativa 2 · aprovada/);
+assert.match(relatorio, /&lt;teste&gt;/);
+assert.doesNotMatch(relatorio, /<motivo>/);
