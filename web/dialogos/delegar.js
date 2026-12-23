@@ -1,12 +1,13 @@
+import { revisaoPendente } from "../nucleo/fila.js";
 import { api } from "../nucleo/api.js";
 import { aviso } from "../nucleo/aviso.js";
 import { $, esc } from "../nucleo/dom.js";
-import { estado } from "../nucleo/estado.js";
+import { estado, projetoAtual } from "../nucleo/estado.js";
 import { abrirExecucao } from "../nucleo/navegacao.js";
 import { abrirDialogo, rodapeDialogo } from "../componentes/dialogo.js";
 
 const CARACTERES_POR_TOKEN = 4;
-const CAMPOS_DO_ALVO = ["numero", "titulo", "url"];
+const CAMPOS_DO_ALVO = ["numero", "titulo", "url", "sha", "base", "repositorio"];
 const PADRAO_POR_TIPO = {
   pr: { tarefa: "pr-revisar", agente: "codex" },
   issue: { tarefa: "issue-analisar", agente: "claude" },
@@ -17,8 +18,9 @@ function itemAlvo(tipo, numeroAlvo) {
   return lista.find((i) => i.numero === Number(numeroAlvo));
 }
 
-function htmlDelegar(tipo, item) {
-  const tarefas = Object.entries(estado.tarefas).filter(([, t]) => t.alvo === tipo || t.alvo === "qualquer");
+export function htmlDelegar(tipo, item) {
+  const liberar = item.checks === "ok" && item.revisao === "APPROVED" && item.integracao === "CLEAN" && !item.rascunho && !revisaoPendente(item);
+  const tarefas = Object.entries(estado.tarefas).filter(([id, t]) => (t.alvo === tipo || t.alvo === "qualquer") && (id !== "pr-concluir" || liberar));
   const agentes = Object.entries(estado.agentes);
   return `<h3>Delegar ${tipo === "pr" ? "PR" : "issue"} #${item.numero}</h3>
     <p>${esc(item.titulo)}</p>
@@ -71,20 +73,21 @@ function atualizarModelos(form) {
   const modeloAtual = form.elements.modelo.value;
   form.elements.modelo.innerHTML = agente.modelos.map((m) => `<option ${m === modeloAtual ? "selected" : ""}>${esc(m)}</option>`).join("");
   const reservas = (agente.fallback || []).filter((r) => !r.endsWith(":opus"));
-  $("#cadeia").textContent = reservas.length ? `(depois: ${reservas.join(" → ")})` : "(sem reserva configurada)";
+  $("#cadeia").textContent = reservas.length ? `(depois: ${reservas.join(", ")})` : "(sem reserva configurada)";
 }
 
-function escolherPadroes(form, tipo) {
+function escolherPadroes(form, tipo, tarefa) {
   const padrao = PADRAO_POR_TIPO[tipo];
-  if (estado.tarefas[padrao.tarefa]) form.elements.tarefa.value = padrao.tarefa;
+  const escolhida = [tarefa, padrao.tarefa].find((t) => estado.tarefas[t]);
+  if (escolhida) form.elements.tarefa.value = escolhida;
   form.elements.agente.value = padrao.agente in estado.agentes ? padrao.agente : Object.keys(estado.agentes)[0];
   atualizarModelos(form);
   if (form.elements.agente.value === "claude") form.elements.modelo.value = "sonnet";
 }
 
-function dialogoDelegar(tipo, numeroAlvo) {
+function dialogoDelegar(tipo, numeroAlvo, tarefa) {
   const item = itemAlvo(tipo, numeroAlvo);
-  const alvo = { tipo, numero: item.numero, titulo: item.titulo, url: item.url };
+  const alvo = { tipo, numero: item.numero, titulo: item.titulo, url: item.url, sha: item.sha, base: item.base, repositorio: projetoAtual()?.repositorio };
   const contextos = { cerebro: "", resumos: "", instrucao: "" };
   abrirDialogo(
     htmlDelegar(tipo, item),
@@ -111,7 +114,7 @@ function dialogoDelegar(tipo, numeroAlvo) {
         atualizarModelos(form);
         const texto = previaDoPrompt(form, alvo, contextos);
         $("#previa").textContent = texto || "(escreva o prompt em Instruções extras)";
-        $("#tamanho").textContent = `· ${texto.length} caracteres ≈ ${Math.ceil(texto.length / CARACTERES_POR_TOKEN)} tokens`;
+        $("#tamanho").textContent = `${texto.length} caracteres ≈ ${Math.ceil(texto.length / CARACTERES_POR_TOKEN)} tokens`;
       };
       const tocados = new Set();
       Promise.all([carregarContexto(form, "cerebro", alvo, contarRegistros, tocados), carregarContexto(form, "resumos", alvo, contarResumos, tocados)]).then(([cerebro, resumos]) => {
@@ -119,7 +122,7 @@ function dialogoDelegar(tipo, numeroAlvo) {
         Object.assign(contextos, { cerebro: cerebro.texto, resumos: resumos.texto, instrucao: resumos.instrucao || "" });
         atualizar();
       });
-      escolherPadroes(form, tipo);
+      escolherPadroes(form, tipo, tarefa);
       form.addEventListener("change", (evento) => tocados.add(evento.target.name));
       form.addEventListener("input", atualizar);
       atualizar();
@@ -128,5 +131,5 @@ function dialogoDelegar(tipo, numeroAlvo) {
 }
 
 export const ACOES_DELEGAR = {
-  delegar: (d) => dialogoDelegar(d.tipo, d.numero),
+  delegar: (d) => dialogoDelegar(d.tipo, d.numero, d.tarefa),
 };

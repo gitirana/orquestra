@@ -22,7 +22,7 @@ def registrar(roteador):
     def definir_regras(requisicao, identificador):
         corpo = requisicao.corpo
         return rotas.definir_regras(projeto_ou_404(identificador), corpo["acao"], corpo.get("depende"),
-                                    corpo.get("criterios"), corpo.get("aprovacao"))
+                                    corpo.get("criterios"), corpo.get("aprovacao"), corpo.get("seguinte"))
 
     @roteador.rota("POST", r"/api/projetos/(\w+)/fluxo/rodar")
     def rodar(requisicao, identificador):

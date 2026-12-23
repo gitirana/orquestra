@@ -6,6 +6,7 @@ from .console import Console
 from .erros import Cancelada, Parada, SemCota
 from .prompt import formatar
 from .registro import registrar
+from .revisao import RevisaoPendente, avaliar
 
 CONFIRMAR = "confirmar"
 OK = "ok"
@@ -80,6 +81,9 @@ class Motor:
         return nomes
 
     def _etapa_ia(self, nome, etapa, valores):
+        contrato = etapa.get("contrato")
+        if "contrato" in etapa and contrato != "revisao.v1":
+            raise Parada("Contrato desconhecido")
         cadeia = self._cadeia(etapa)
         texto = prompts.montar(etapa["prompt"], valores, self.projeto.raiz)
         complemento = "" if etapa.get("saida") else self.console.complemento()
@@ -108,8 +112,18 @@ class Motor:
             except Parada:
                 self._tentativa(nome, executor, FALHOU, segundos=round(time.time() - inicio))
                 raise
-            self._tentativa(nome, executor, OK, segundos=round(time.time() - inicio))
-            self._gravar_saida(saida, resultado)
+            detalhes = {"segundos": round(time.time() - inicio)}
+            if contrato:
+                revisao = avaliar(resultado)
+                detalhes["revisao"] = revisao
+                self.escrever(f"Revisão {revisao['decisao']}: {revisao['motivo']}")
+                for item in revisao["achados"]:
+                    self.escrever(f"{item['arquivo']}:{item['linha']} — {item['problema']}")
+            self._checar_cancelamento()
+            self._gravar_saida(saida, resultado or "")
+            self._tentativa(nome, executor, OK, **detalhes)
+            if contrato and revisao["decisao"] != "aprovada":
+                raise RevisaoPendente("Fluxo interrompido para análise da revisão.")
             return
         raise Parada("Nenhum executor disponível para esta etapa. Faça no Opus.")
 

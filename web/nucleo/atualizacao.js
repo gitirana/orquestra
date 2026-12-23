@@ -12,6 +12,8 @@ const FONTES = [
   { chave: "github", caminho: (id) => `/api/projetos/${id}/github`, ativa: () => estado.github },
   { chave: "cerebro", caminho: (id) => `/api/projetos/${id}/cerebro`, ativa: () => estado.cerebro },
   { chave: "fluxo", caminho: (id) => `/api/projetos/${id}/fluxo`, ativa: () => estado.fluxo },
+  { chave: "resumos", caminho: (id) => `/api/projetos/${id}/resumos`, ativa: () => estado.resumos },
+  { chave: "orcamento", caminho: (id) => `/api/projetos/${id}/orcamento`, ativa: () => estado.aba === "uso" },
   { chave: "uso", caminho: (id) => `/api/uso?projeto=${id}`, ativa: () => estado.uso },
 ];
 
@@ -54,7 +56,7 @@ function aplicar(resultados) {
 export function marcarAtualizacao() {
   estado.atualizadoEm = new Date();
   const alvo = $("#ultima-atualizacao");
-  if (alvo) alvo.textContent = `atualizado às ${estado.atualizadoEm.toLocaleTimeString("pt-BR")}`;
+  if (alvo) alvo.textContent = `Atualizado às ${estado.atualizadoEm.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
 }
 
 async function atualizarUsoGeral() {
@@ -78,8 +80,9 @@ export async function atualizarEmSegundoPlano() {
   if (!id || document.hidden || emAndamento || !$("#conteudo")) return;
   emAndamento = true;
   try {
+    const sessao = estado.sessao;
     const resultados = await buscar(id);
-    if (id !== estado.atual) return;
+    if (id !== estado.atual || sessao !== estado.sessao) return;
     if (aplicar(resultados)) renderPendente = true;
     marcarAtualizacao();
     if (renderPendente && !emEdicao()) {

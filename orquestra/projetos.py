@@ -1,11 +1,13 @@
 import os
+import re
 import threading
 import uuid
 
 from . import armazenamento
 
 ARQUIVO = "projetos.json"
-PREFIXO_GITHUB = "https://github.com/"
+REPOSITORIO = re.compile(
+    r"(?:https://github[.]com/|git@github[.]com:|ssh://git@github[.]com/)?([a-z0-9][a-z0-9-]*/[a-z0-9_.-]+)/?", re.I)
 
 _trava = threading.Lock()
 
@@ -33,6 +35,18 @@ def _links(dados):
             for link in dados.get("links") or [] if _texto(link, "url")]
 
 
+def _repositorio(valor):
+    if not valor:
+        return ""
+    encontrado = REPOSITORIO.fullmatch(valor)
+    if not encontrado:
+        raise ValueError("Informe dono/projeto ou o endereço HTTPS ou SSH do repositório GitHub.")
+    nome = encontrado[1].removesuffix(".git")
+    if nome.split("/")[1] in ("", ".", ".."):
+        raise ValueError("Informe o nome do repositório GitHub.")
+    return nome
+
+
 def normalizar(dados):
     nome, caminho = _texto(dados, "nome"), _texto(dados, "caminho")
     if not nome or not caminho:
@@ -41,7 +55,7 @@ def normalizar(dados):
         "id": dados.get("id") or uuid.uuid4().hex[:8],
         "nome": nome,
         "caminho": caminho,
-        "repositorio": _texto(dados, "repositorio").removeprefix(PREFIXO_GITHUB).strip("/"),
+        "repositorio": _repositorio(_texto(dados, "repositorio")),
         "projeto_github": _projeto_github(dados),
         "rotas": _texto(dados, "rotas"),
         "links": _links(dados),
@@ -67,6 +81,9 @@ def _conflito(novo, lista):
 
 def salvar(dados):
     novo = normalizar(dados)
+    novo["caminho"] = os.path.abspath(os.path.expanduser(novo["caminho"]))
+    if not os.path.isdir(novo["caminho"]):
+        raise ValueError("Pasta não encontrada. Confira o caminho local antes de salvar.")
     with _trava:
         lista = listar()
         conflito = _conflito(novo, lista)

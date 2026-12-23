@@ -90,6 +90,24 @@ class TesteRotas(unittest.TestCase):
         self.assertEqual(fases["spec"]["seguinte"], [])
         self.assertIsNone(fases["entregar"]["seguinte"])
 
+    def test_definir_regras_grava_seguinte_so_quando_informada(self):
+        projeto = criar_projeto()
+        rotas.definir_regras(projeto, "spec", [], [], False)
+        self.assertNotIn("seguinte", rotas.ler(projeto)["acoes"]["spec"])
+        rotas.definir_regras(projeto, "spec", [], [], False, ["tarefa", "tarefa"])
+        self.assertEqual(rotas.ler(projeto)["acoes"]["spec"]["seguinte"], ["tarefa"])
+        rotas.definir_regras(projeto, "spec", [], ["Revisada"], False)
+        self.assertEqual(rotas.ler(projeto)["acoes"]["spec"]["seguinte"], ["tarefa"])
+        rotas.definir_regras(projeto, "spec", [], [], False, [])
+        self.assertEqual(rotas.ler(projeto)["acoes"]["spec"]["seguinte"], [])
+
+    def test_definir_regras_rejeita_seguinte_invalida(self):
+        projeto = criar_projeto()
+        for invalida in (["inexistente"], ["spec"], "tarefa"):
+            with self.assertRaises(ValueError):
+                rotas.definir_regras(projeto, "spec", [], [], False, invalida)
+        self.assertNotIn("seguinte", rotas.ler(projeto)["acoes"]["spec"])
+
     def test_definir_executores_preserva_quebra_de_linha(self):
         projeto = criar_projeto("\r\n")
         rotas.definir_executores(projeto, "spec", 0, ["haiku", "agy"])
@@ -122,11 +140,51 @@ class TesteRotas(unittest.TestCase):
 
 
 class TesteGithubETarefas(unittest.TestCase):
+    def test_delegacao_respeita_revisao_fora_da_primeira_pagina(self):
+        projeto = criar_projeto()
+        alvo = dict(numero=96, sha="a" * 40, base="b" * 40, repositorio="gitirana/buffd")
+        projeto["repositorio"] = alvo["repositorio"]
+        corpo = dict(tarefa="pr-concluir", alvo=alvo)
+        rota = f"/api/projetos/{projeto['id']}/delegar"
+        item = dict(id="aud", inicio=1, projeto=projeto["id"], alvo=alvo, status="pendente",
+                    auditoria={"revisao": {"decisao": "parcial"}})
+        registros = [item] + [dict(item, id=str(i), inicio=i, alvo={"numero": 97}) for i in range(2, 120)]
+        with (mock.patch("orquestra.api.execucoes.projeto_ou_404", return_value=projeto),
+              mock.patch.object(github, "validar_merge"),
+              mock.patch.object(execucoes.historico, "registros", return_value=registros),
+              mock.patch.object(execucoes, "iniciar_agente") as iniciar):
+            with self.assertRaises(erros.Conflito):
+                chamar("POST", rota, corpo)
+            item.update(status="ok", auditoria={"revisao": {"decisao": "aprovada"}})
+            execucoes.validar_revisao(projeto, alvo)
+            with self.assertRaises(erros.Conflito):
+                execucoes.validar_revisao(projeto, dict(alvo, base="c" * 40))
+            registros.append(dict(item, id="fix", inicio=121, auditoria=None, correcao={"origem": "aud"}))
+            with self.assertRaises(erros.Conflito):
+                chamar("POST", rota, corpo)
+            iniciar.assert_not_called()
+
     def test_resumo_de_checks(self):
         self.assertEqual(github._checks([{"conclusion": "SUCCESS"}, {"status": "IN_PROGRESS"}]), "pendente")
         self.assertEqual(github._checks([{"conclusion": "SUCCESS"}, {"conclusion": "FAILURE"}]), "falhou")
         self.assertEqual(github._checks([{"state": "SUCCESS"}]), "ok")
         self.assertEqual(github._checks([]), "sem checks")
+
+        self.assertEqual(github._checks([{"conclusion": "SKIPPED"}]), "sem checks")
+
+    def test_merge_exige_versao_e_aprovacao_atuais(self):
+        alvo = {"numero": 96, "sha": "a" * 40, "base": "b" * 40}
+        projeto = {"repositorio": "gitirana/buffd"}
+        pr = dict(number=96, state="OPEN", isDraft=False, headRefOid=alvo["sha"], baseRefOid=alvo["base"],
+                  reviewDecision="APPROVED", mergeStateStatus="CLEAN", statusCheckRollup=[{"state": "SUCCESS"}])
+        with mock.patch.object(gh, "consultar", return_value=pr) as consultar:
+            github.validar_merge(projeto, alvo)
+            for campo, valor in (("headRefOid", "c" * 40), ("baseRefOid", "d" * 40), ("isDraft", True),
+                                 ("reviewDecision", ""), ("mergeStateStatus", "BLOCKED"),
+                                 ("statusCheckRollup", [{"conclusion": "FAILURE"}])):
+                consultar.return_value = {**pr, campo: valor}
+                with self.subTest(campo=campo), self.assertRaises(erros.Conflito):
+                    github.validar_merge(projeto, alvo)
 
     def test_issue_do_pr(self):
         self.assertEqual(github._issue_do_pr({"title": "[auth][T005 #65]: x", "headRefName": "002-auth"}), 65)
@@ -315,7 +373,9 @@ class TesteTriagem(unittest.TestCase):
     def test_proxima_acao_pelo_estado_do_pr(self):
         casos = [({"checks": "falhou"}, "corrigir"), ({"revisao": "CHANGES_REQUESTED"}, "corrigir"),
                  ({"rascunho": True}, "concluir"), ({"checks": "pendente"}, "aguardar"),
-                 ({"checks": "ok", "revisao": "APPROVED"}, "mesclar"), ({"checks": "ok"}, "revisar")]
+                 ({"checks": "sem checks", "revisao": "APPROVED"}, "aguardar"),
+                 ({"checks": "ok", "revisao": "APPROVED", "integracao": "DIRTY"}, "revisar"),
+                 ({"checks": "ok", "revisao": "APPROVED", "integracao": "CLEAN"}, "mesclar"), ({"checks": "ok"}, "revisar")]
         for pr, codigo in casos:
             with self.subTest(pr=pr):
                 self.assertEqual(triagem.proxima_acao(self.issue(), {"numero": 7, **pr})["codigo"], codigo)

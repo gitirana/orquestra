@@ -1,0 +1,24 @@
+{
+  "acoes": {
+    "auditar": {
+      "descricao": "Revisão supervisionada de um diff local",
+      "argumentos": [],
+      "etapas": [
+        {
+          "tipo": "ia",
+          "contrato": "revisao.v1",
+          "saida": ".ai/revisao/auditoria.json",
+          "prompt": {"diff_local": true, "toml": "docs/auditoria.toml"},
+          "executores": ["revisor"]
+        }
+      ]
+    }
+  },
+  "executores": {
+    "revisor": {
+      "comando": ["claude", "-p", "--tools", "Read,Grep,Glob", "--output-format", "stream-json", "--verbose"],
+      "formato": "claude-stream",
+      "stdin": true
+    }
+  }
+}

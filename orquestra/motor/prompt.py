@@ -51,7 +51,23 @@ def expandir(texto, raiz):
     return ARQUIVO_EMBUTIDO.sub(arquivo, COMANDO_EMBUTIDO.sub(comando, texto))
 
 
+def diff_local(raiz):
+    comando = ["git", "diff", "--no-ext-diff", "--no-textconv", "HEAD", "--", "."]
+    with subprocess.Popen(comando, cwd=raiz, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as processo:
+        dados = processo.stdout.read(40001)
+        if len(dados) > 40000:
+            processo.kill()
+            raise Parada("Diff maior que 40.000 bytes. Reduza o escopo da revisão.")
+        if processo.wait():
+            raise Parada("Não foi possível consultar o diff contra HEAD.")
+    if not dados.strip():
+        raise Parada("Nenhuma mudança rastreada para revisar.")
+    return dados.decode("utf-8", errors="replace")
+
+
 def montar(definicao, valores, raiz):
+    if definicao.get("diff_local") is True:
+        return ler_toml(raiz / definicao["toml"]) + "\n" + diff_local(raiz)
     if "toml" in definicao:
         texto = ler_toml(raiz / definicao["toml"])
         return expandir(texto.replace("{{args}}", formatar(definicao.get("args", ""), valores)), raiz)
