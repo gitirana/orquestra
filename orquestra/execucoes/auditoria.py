@@ -13,10 +13,18 @@ ACAO = "auditar-pr"
 MODELOS = ("sonnet", "haiku")
 
 
-def _anteriores(projeto, alvo, agente, origem):
+def _anteriores(projeto, alvo, agente, origem, confirmou):
     if not origem:
         return {}
+    if not isinstance(origem, str):
+        raise ValueError("Identificador de revisão inválido.")
     anterior = historico.registro(origem)
+    if anterior is not None and anterior.get("status") == OK:
+        raise erros.Conflito("A revisão já foi concluída. Inicie uma nova revisão.")
+    if anterior is None:
+        if confirmou is not True:
+            raise erros.Conflito("Confirme que a execução anterior parou antes de recuperar a revisão.")
+        anterior = next(iter(diario.pendentes(projeto["id"], origem)), None)
     if (not anterior or not anterior.get("auditoria") or anterior["projeto"] != projeto["id"]
             or anterior["acao"] != ACAO or anterior["agente"] != agente):
         raise erros.Conflito("A revisão anterior não corresponde ao projeto ou ao revisor.")
@@ -36,13 +44,15 @@ def preparar_execucao(projeto, plano, pedido):
     if modelo not in MODELOS:
         raise ValueError("Modelo de revisão inválido.")
     partes = pedido.get("partes")
-    if (not isinstance(partes, list) or not partes
+    if (not isinstance(partes, list)
             or any(type(i) is not int or not 1 <= i <= alvo["total"] for i in partes)
             or len(set(partes)) != len(partes)):
         raise ValueError("Selecione partes válidas para revisar.")
     agente = f"claude:{modelo}"
     origem = pedido.get("origem")
-    resultados = _anteriores(projeto, alvo, agente, origem)
+    resultados = _anteriores(projeto, alvo, agente, origem, pedido.get("confirmou_parada"))
+    if not partes and set(resultados) != {str(i) for i in range(1, alvo["total"] + 1)}:
+        raise ValueError("Selecione as partes que faltam revisar.")
     if any(str(i) in resultados for i in partes):
         raise erros.Conflito("Parte já revisada. Para repetir, inicie uma nova revisão.")
     item = Execucao(projeto, f"Revisar PR #{alvo['numero']}", alvo, "auditoria", acao=ACAO)

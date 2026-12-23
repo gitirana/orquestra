@@ -83,7 +83,7 @@ function botoesDaExecucao(e) {
   }
   if (e.auditoria) {
     const deixar = grupo(e) === "atencao" ? `<button data-acao="dispensar" data-id="${esc(e.id)}">Deixar para lá</button>` : "";
-    if (e.status === "sem confirmação" || superada(e)) return deixar;
+    if (superada(e)) return deixar;
     const rotulo = versaoAnterior(e) || e.status === "ok" ? "Nova revisão" : "Conferir e retomar";
     return `<button class="primario" data-acao="auditar-pr" data-numero="${e.alvo.numero}" data-id="${esc(e.id)}">${rotulo}</button>` + deixar;
   }

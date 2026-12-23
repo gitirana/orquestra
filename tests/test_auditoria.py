@@ -80,6 +80,33 @@ class TesteAuditoria(unittest.TestCase):
         with self.assertRaises(erros.Conflito):
             self.rodar([], partes=[2], origem=primeiro["id"], sha="c" * 40)
 
+    def test_recupera_diario_apos_queda_sem_reenviar_parte(self):
+        item = preparar_execucao(self.projeto, self.plano, self.pedido)
+        item.auditoria["resultados"]["1"] = json.loads(resposta("corrigir"))
+        diario.iniciar(item)
+        pedido = dict(origem=item.id, partes=[2])
+        for valor in (False, "true", 1):
+            with self.assertRaises(erros.Conflito):
+                self.rodar([], confirmou_parada=valor, **pedido)
+        with self.assertRaises(erros.Conflito):
+            self.rodar([], confirmou_parada=True, modelo="haiku", **pedido)
+        with self.assertRaises(ValueError):
+            self.rodar([], confirmou_parada=True, partes=[], origem=item.id)
+        final, chamadas = self.rodar([resposta()], confirmou_parada=True, **pedido)
+        self.assertEqual(chamadas, 1)
+        self.assertEqual(final["auditoria"]["revisao"]["decisao"], "corrigir")
+        with self.assertRaises(erros.Conflito):
+            self.rodar([], confirmou_parada=True, **pedido)
+
+    def test_queda_antes_da_conclusao_reconfere_github_sem_modelo(self):
+        item = preparar_execucao(self.projeto, self.plano, self.pedido)
+        item.auditoria["resultados"] = {str(i): json.loads(resposta()) for i in (1, 2)}
+        diario.iniciar(item)
+        self.pr["baseRefOid"] = "d" * 40
+        final, chamadas = self.rodar([], origem=item.id, confirmou_parada=True, partes=[])
+        self.assertEqual(chamadas, 0)
+        self.assertEqual(final["auditoria"]["revisao"]["decisao"], "desatualizada")
+
     def test_ultimo_lote_nao_apaga_achados(self):
         final, chamadas = self.rodar([resposta("corrigir"), resposta()])
         self.assertEqual(chamadas, 2)

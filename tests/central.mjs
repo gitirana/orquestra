@@ -165,3 +165,10 @@ for (const item of [corrigivel, { ...aprovada, auditoria: null, correcao: { orig
   assert.doesNotMatch(htmlDelegar("pr", limpo), /pr-concluir/);
   assert.doesNotMatch(detalhePr(limpo), /Delegar o merge/);
 }
+
+const interrompida = { ...parcial, status: "sem confirmação", auditoria: { resultados: parcial.auditoria.resultados } };
+estado.execucoes = [interrompida];
+assert.deepEqual(aproveitaveis(interrompida, alvo96, "sonnet"), [1]);
+assert.deepEqual(aproveitaveis({ ...interrompida, status: "rodando" }, alvo96, "sonnet"), []);
+assert.match(htmlPrevia({ alvo: alvo96, partes: ["a", "b"] }, interrompida), /name="parada" required/);
+assert.match(htmlDetalhe(interrompida), /Conferir e retomar/);

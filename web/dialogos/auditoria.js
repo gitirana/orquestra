@@ -6,7 +6,7 @@ import { abrirExecucao } from "../nucleo/navegacao.js";
 import { abrirDialogo, rodapeDialogo } from "../componentes/dialogo.js";
 
 export function aproveitaveis(anterior, alvo, modelo) {
-  if (!anterior?.auditoria || ["rodando", "sem confirmação"].includes(anterior.status)) return [];
+  if (!anterior?.auditoria || anterior.status === "rodando") return [];
   if (anterior.agente !== "claude:" + modelo || ["sha", "base", "repositorio", "numero", "assinatura"].some((k) => anterior.alvo[k] !== alvo[k])) return [];
   return Object.entries(anterior.auditoria.resultados).filter(([, r]) => ["aprovada", "corrigir"].includes(r.decisao)).map(([i]) => Number(i));
 }
@@ -17,12 +17,13 @@ function tituloParte(texto, indice) {
   return `Parte ${indice} · ${nome}${arquivos.length > 1 ? " e mais " + (arquivos.length - 1) : ""}`;
 }
 
-export function htmlPrevia({ alvo, partes }) {
+export function htmlPrevia({ alvo, partes }, anterior) {
   const linhas = partes.map((texto, i) => `<label class="check"><input type="checkbox" name="parte" value="${i + 1}"><span>${esc(tituloParte(texto, i + 1))}</span></label>`);
   return `<h3>Revisão supervisionada · PR #${alvo.numero}</h3>
     <p>${esc(alvo.repositorio)} · <code>${esc(alvo.sha.slice(0, 10))}</code> · ${plural(alvo.arquivos, "arquivo", "arquivos")}</p>
     <p>O Claude Code recebe o diff selecionado, uma parte por chamada. A revisão não altera arquivos nem publica no GitHub.</p>
     <label>Revisor<select name="modelo"><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option></select></label>
+    ${anterior?.status === "sem confirmação" ? '<label class="check"><input type="checkbox" name="parada" required>Confirmei que a execução anterior parou, inclusive em outros painéis.</label>' : ""}
     <label class="check" hidden id="retomar"><input type="checkbox" name="retomar" checked><span></span></label>
     <div class="botoes"><strong>Partes do diff</strong><button type="button" class="mini" id="todas">Selecionar todas</button></div>
     <div class="partes-diff">${linhas.join("")}</div>
@@ -47,17 +48,21 @@ function configurar(form, plano, anterior) {
     $("#estimativa", form).textContent = partes.length ? `${plural(partes.length, "chamada", "chamadas")} · cerca de ${numero(tokens)} tokens de entrada` : "Escolha uma ou mais partes.";
     $(".previa", form).textContent = textos.join("\n\n");
     todas.textContent = campos.every((c) => c.disabled || c.checked) ? "Limpar seleção" : "Selecionar todas";
-    $(".primario", form).disabled = !partes.length;
+    const completa = campos.every((c) => c.disabled);
+    if (completa) $("#estimativa", form).textContent = "Todas as partes estão salvas. A versão será conferida no GitHub sem chamar o modelo.";
+    todas.hidden = completa;
+    $(".primario", form).disabled = !completa && !partes.length;
   };
   const reiniciar = () => {
     const feitas = aproveitaveis(anterior, plano.alvo, form.elements.modelo.value);
-    retomar.hidden = !feitas.length || feitas.length === campos.length;
+    retomar.hidden = !feitas.length || (feitas.length === campos.length && anterior.status !== "sem confirmação");
     $("span", retomar).textContent = `Aproveitar ${plural(feitas.length, "parte já revisada", "partes já revisadas")} desta versão`;
     for (const campo of campos) {
       campo.disabled = !retomar.hidden && form.elements.retomar.checked && feitas.includes(Number(campo.value));
       campo.checked = false;
     }
-    campos.find((c) => !c.disabled).checked = true;
+    const primeira = campos.find((c) => !c.disabled);
+    if (primeira) primeira.checked = true;
     atualizar();
   };
   todas.onclick = () => {
@@ -66,14 +71,15 @@ function configurar(form, plano, anterior) {
     atualizar();
   };
   form.elements.modelo.value = anterior?.agente === "claude:haiku" ? "haiku" : "sonnet";
-  form.onchange = (evento) => evento.target.name === "parte" ? atualizar() : reiniciar();
+  form.onchange = (evento) => ["parte", "parada"].includes(evento.target.name) ? atualizar() : reiniciar();
   reiniciar();
 }
 
 export async function abrirAuditoria(dados, botao) {
   const projeto = estado.atual;
   const caminho = `/api/projetos/${projeto}/prs/${dados.numero}/auditoria`;
-  const anterior = estado.execucoes.find((e) => e.id === dados.id && e.projeto === projeto);
+  const ultima = estado.execucoes.find((e) => (e.auditoria || e.correcao) && e.projeto === projeto && e.alvo.numero === Number(dados.numero));
+  const anterior = ultima?.auditoria && ultima.id === dados.id ? ultima : null;
   botao.disabled = true;
   const texto = botao.textContent;
   botao.textContent = "Conferindo diff…";
@@ -81,9 +87,9 @@ export async function abrirAuditoria(dados, botao) {
     const plano = await api(caminho);
     if (estado.atual !== projeto || !botao.isConnected || $("#dialogo").open) return;
     const { repositorio, sha, base, assinatura } = plano.alvo;
-    abrirDialogo(htmlPrevia(plano), async (form) => {
+    abrirDialogo(htmlPrevia(plano, anterior), async (form) => {
       const origem = !$("#retomar", form).hidden && form.elements.retomar.checked ? anterior.id : null;
-      const corpo = { repositorio, sha, base, assinatura, origem, modelo: form.elements.modelo.value, partes: selecionadas(form) };
+      const corpo = { repositorio, sha, base, assinatura, origem, confirmou_parada: form.elements.parada?.checked, modelo: form.elements.modelo.value, partes: selecionadas(form) };
       try {
         const item = await api(caminho, { metodo: "POST", corpo });
         return () => estado.atual === projeto && abrirExecucao(item.id);

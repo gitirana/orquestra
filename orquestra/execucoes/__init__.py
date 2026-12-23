@@ -60,6 +60,10 @@ def iniciar_correcao(projeto, plano, assinatura, pedido=None):
 
 
 def iniciar_auditoria(projeto, plano, pedido):
+    if pedido.get("origem"):
+        ultima = _ultima_do_pr(projeto, plano.alvo)
+        if not ultima or ultima["id"] != pedido["origem"] or ultima["status"] == RODANDO:
+            raise erros.Conflito("Confira a última execução do PR ou inicie uma nova revisão.")
     execucao = preparar_execucao(projeto, plano, pedido)
     return _disparar(execucao, rodar_auditoria, plano)
 
@@ -122,14 +126,18 @@ def cancelar(identificador):
     return execucao.resumo()
 
 
-def validar_revisao(projeto, alvo):
+def _ultima_do_pr(projeto, alvo):
     def do_pr(item):
         return (item.get("auditoria") or item.get("correcao")) and item["alvo"].get("numero") == alvo["numero"]
 
     recentes = listar(projeto["id"], limite=1, filtro=do_pr)
-    if not recentes:
+    return recentes[0] if recentes else None
+
+
+def validar_revisao(projeto, alvo):
+    item = _ultima_do_pr(projeto, alvo)
+    if not item:
         return
-    item = recentes[0]
     versao = item["alvo"]
     if (versao.get("repositorio") != projeto["repositorio"]
             or any(versao.get(campo) != alvo[campo] for campo in ("sha", "base"))):

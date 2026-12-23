@@ -97,6 +97,28 @@ class TesteCorrecao(unittest.TestCase):
             resultado = apoio.esperar(execucoes.detalhe, item["id"])
         return resultado, sonnet.call_count, codex.call_count
 
+    def test_recupera_achado_corrige_e_exige_nova_revisao(self):
+        alvo = dict(self.alvo, total=1, assinatura="piloto")
+        plano = auditoria.Plano(alvo, ["diff"])
+        pedido = dict(alvo, partes=[1], modelo="sonnet")
+        item = execucoes.preparar_execucao(self.projeto, plano, pedido)
+        item.auditoria["resultados"]["1"] = dict(decisao="corrigir", motivo="Valor baixo",
+                                                  achados=[self.plano["achado"]])
+        execucoes.diario.iniciar(item)
+        recuperada = execucoes.iniciar_auditoria(self.projeto, plano, dict(
+            pedido, origem=item.id, confirmou_parada=True, partes=[]))
+        final = apoio.esperar(execucoes.detalhe, recuperada["id"])
+        self.assertEqual(final["auditoria"]["revisao"]["decisao"], "corrigir")
+        self.assertFalse(final["tentativas"])
+        self.plano = correcao.preparar(self.projeto, final["id"], 0)
+        resultado, propostas, revisoes = self.ciclo([0, 2], [{"decisao": "aprovada"}])
+        self.assertEqual((propostas, revisoes), (2, 1))
+        self.assertEqual(resultado["correcao"]["rodadas"][-1]["resultado"], "aprovada")
+        self.assertEqual(resultado["status"], "pendente")
+        with self.assertRaises(erros.Conflito):
+            execucoes.validar_revisao(self.projeto, alvo)
+        self.assertEqual(self.arquivo.read_text(encoding="utf-8"), "alteração pessoal")
+
     def test_retesta_antes_de_revisar(self):
         final, propostas, revisoes = self.ciclo([0, 2], [{"decisao": "aprovada"}])
         self.assertEqual(final["status"], "pendente", final["linhas"])

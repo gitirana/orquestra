@@ -28,7 +28,9 @@ O painel grava um resumo em `estado.sqlite3` na pasta de dados do Orquestra ante
 
 A comparação usa os dois commits do GitHub e confere quantidades de arquivos e linhas. Diffs acima de 1 MB, binários, incompletos ou inválidos exigem intervenção. Partes de até 40.000 bytes de diff preservam arquivos inteiros quando possível. Arquivos maiores são divididos por linha. Cada parte é analisada isoladamente, por isso dependências entre partes podem passar despercebidas.
 
-O painel confere os commits antes de cada chamada e no fim. Mudanças interrompem a execução. Respostas inválidas e bloqueios interrompem os próximos envios. Achados de partes anteriores permanecem no resultado. Uma revisão parcial nunca aprova o conjunto. Cada resposta concluída atualiza o diário SQLite. Em caso de queda do painel, confira a execução sem confirmação antes de iniciar outra. A retomada usa o histórico concluído, inclusive execuções com erro ou canceladas, sem reiniciar processos automaticamente.
+O painel confere os commits antes de cada chamada e no fim. Mudanças interrompem a execução. Respostas inválidas e bloqueios interrompem os próximos envios. Achados de partes anteriores permanecem no resultado. Uma revisão parcial nunca aprova o conjunto. Cada resposta concluída atualiza o diário SQLite.
+
+Em caso de queda do painel, abra a última revisão em **Agora**, escolha **Conferir e retomar** e confirme que o processo anterior parou em todos os painéis. Essa verificação é manual. O Orquestra recupera do diário as partes aprovadas ou com achados. Se todas já estiverem salvas, confere a versão no GitHub e consolida o resultado sem chamar o modelo. O registro original permanece disponível. Uma correção ou revisão posterior impede reutilizar a execução antiga. Nada reinicia automaticamente.
 
 ## Correção isolada por achado
 
