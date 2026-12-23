@@ -67,3 +67,9 @@ python -m orquestra.motor migrar --projeto C:\caminho\do\projeto
 ```powershell
 python -m unittest discover tests
 ```
+
+## Candidata 0.1.0-rc.1
+
+Confira a versão com `python app.py --versao`. O CI executa a jornada de cadastro local e configuração do orçamento em Chrome com dados temporários. As capturas ficam no artefato `telas-piloto` por sete dias. Para repetir em ambiente isolado, use `python tests/navegador.py` com Chrome e ChromeDriver compatíveis no PATH e portas 8765 e 9515 livres.
+
+A validação com agentes externos autenticados e a suíte local do Buffd permanece pendente. Esta candidata não executa merge automático.
