@@ -122,10 +122,27 @@ def cancelar(identificador):
     return execucao.resumo()
 
 
-def listar(projeto=None, limite=LIMITE_LISTAGEM):
+def validar_revisao(projeto, alvo):
+    def do_pr(item):
+        return (item.get("auditoria") or item.get("correcao")) and item["alvo"].get("numero") == alvo["numero"]
+
+    recentes = listar(projeto["id"], limite=1, filtro=do_pr)
+    if not recentes:
+        return
+    item = recentes[0]
+    versao = item["alvo"]
+    if (versao.get("repositorio") != projeto["repositorio"]
+            or any(versao.get(campo) != alvo[campo] for campo in ("sha", "base"))):
+        raise erros.Conflito("O código ou a base mudou. Revise a versão atual antes de delegar o merge.")
+    revisao = (item.get("auditoria") or {}).get("revisao") or {}
+    if item["status"] != "ok" or revisao.get("decisao") != "aprovada":
+        raise erros.Conflito("Conclua a revisão supervisionada com aprovação antes de delegar o merge.")
+
+
+def listar(projeto=None, limite=LIMITE_LISTAGEM, filtro=None):
     with _trava:
         atuais = {e.id: e.resumo() for e in _ativas.values()}
-    pendentes = {r["id"]: r for r in diario.pendentes(projeto, limite=limite)}
+    pendentes = {r["id"]: r for r in diario.pendentes(projeto, limite=historico.LIMITE_REGISTROS if filtro else limite)}
 
     def candidatos():
         for registro in historico.registros():
@@ -136,7 +153,7 @@ def listar(projeto=None, limite=LIMITE_LISTAGEM):
         pendentes.update(atuais)
         yield from (r for r in pendentes.values() if not projeto or r["projeto"] == projeto)
 
-    return heapq.nlargest(limite, candidatos(), key=lambda r: r["inicio"])
+    return heapq.nlargest(limite, filter(filtro, candidatos()), key=lambda r: r["inicio"])
 
 
 def detalhe(identificador, desde=0):

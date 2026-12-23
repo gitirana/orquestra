@@ -152,3 +152,16 @@ const bloqueado = detalhePr({ ...limpo, checks: "falhou", pendencias: [falha] })
 assert.ok(bloqueado.includes(falha.url));
 assert.ok(bloqueado.includes("&lt;server&gt;"));
 assert.doesNotMatch(bloqueado, /Delegar o merge/);
+
+const { htmlDelegar } = await import("../web/dialogos/delegar.js");
+estado.tarefas = { "pr-concluir": { alvo: "pr", rotulo: "Mesclar" } };
+estado.agentes = {};
+const aprovada = { ...parcial, status: "ok", auditoria: { revisao: { decisao: "aprovada" } } };
+estado.execucoes = [aprovada];
+assert.match(htmlDelegar("pr", limpo), /pr-concluir/);
+assert.doesNotMatch(htmlDelegar("pr", { ...limpo, base: "f".repeat(40) }), /pr-concluir/);
+for (const item of [corrigivel, { ...aprovada, auditoria: null, correcao: { origem: parcial.id } }]) {
+  estado.execucoes = [item, aprovada];
+  assert.doesNotMatch(htmlDelegar("pr", limpo), /pr-concluir/);
+  assert.doesNotMatch(detalhePr(limpo), /Delegar o merge/);
+}

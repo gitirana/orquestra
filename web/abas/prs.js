@@ -2,7 +2,7 @@ import { $, esc, trocar } from "../nucleo/dom.js";
 import { estado, faseDoFluxo, rodando } from "../nucleo/estado.js";
 import { GITHUB_VAZIO, carregarGithub } from "../nucleo/github.js";
 import { cadeiaDeVozes, vozDaExecucao } from "../nucleo/vozes.js";
-import { situacao, versaoAnterior } from "../nucleo/fila.js";
+import { auditoriaDoPr, revisaoPendente, situacao, versaoAnterior } from "../nucleo/fila.js";
 import { abrirAuditoria } from "../dialogos/auditoria.js";
 import { avisoGithub } from "../componentes/aviso-github.js";
 import { icone } from "../componentes/icones.js";
@@ -12,8 +12,6 @@ const REVISAO = { APPROVED: "aprovado", CHANGES_REQUESTED: "mudanças pedidas", 
 const CHECKS = { ok: "passaram", falhou: "falharam", pendente: "rodando", "sem checks": "não configurados" };
 
 const execucaoDoPr = (pr) => rodando().find((e) => !e.simulada && [pr.numero, pr.issue].filter(Boolean).includes(e.alvo?.numero));
-
-const auditoriaDoPr = (pr) => estado.execucoes.find((e) => e.auditoria && e.projeto === estado.atual && e.alvo.numero === pr.numero);
 
 function resumoDoPr(pr) {
   const ativa = execucaoDoPr(pr);
@@ -25,6 +23,7 @@ function resumoDoPr(pr) {
     return { classe: "atencao", icone: mudou ? "duvida" : s.icone, rotulo: mudou ? "Versão anterior" : s.rotulo,
       texto: mudou ? "O código ou a base mudou desde a última revisão." : anterior.auditoria.revisao?.motivo || "Confira o resultado da revisão antes de continuar." };
   }
+  if (revisaoPendente(pr)) return { classe: "atencao", icone: "duvida", rotulo: "Revisão necessária", texto: "Revise a versão atual antes de delegar o merge." };
   if (pr.checks === "falhou") return { classe: "atencao", icone: "espera", rotulo: "Checks falharam", texto: "Os checks falharam. Corrija antes de pedir revisão.", tarefa: "pr-corrigir", acao: "Delegar a correção" };
   if (pr.revisao === "CHANGES_REQUESTED") return { classe: "atencao", icone: "espera", rotulo: "Pede mudanças", texto: "A revisão pediu mudanças.", tarefa: "pr-corrigir", acao: "Delegar a correção" };
   if (pr.rascunho) return { classe: "", icone: "prs", rotulo: "Rascunho", texto: "Ainda é um rascunho." };
@@ -32,7 +31,7 @@ function resumoDoPr(pr) {
   if (pr.checks !== "ok") return { classe: "", icone: "duvida", rotulo: "Sem checks", texto: "Nenhum check confirmado. Confira a integração contínua antes de mesclar." };
   if (pr.revisao === "APPROVED" && pr.integracao !== "CLEAN") return { classe: "atencao", icone: "duvida", rotulo: "Conferir integração", texto: "O GitHub ainda não confirmou que o PR pode ser mesclado. Confira os bloqueios." };
   if (pr.revisao === "APPROVED") return { classe: "atencao", icone: "feito", rotulo: "Pronto para mesclar", texto: "Aprovado e com os checks em ordem. Falta só mesclar.", tarefa: "pr-concluir", acao: "Delegar o merge" };
-  return { classe: "", icone: "prs", rotulo: "Falta revisar", texto: "Os checks estão em ordem. Falta revisar.", tarefa: "pr-revisar", acao: "Delegar a revisão" };
+  return { classe: "", icone: "prs", rotulo: "Falta revisar", texto: "Os checks passaram. Falta confirmar a aprovação no GitHub.", tarefa: "pr-revisar", acao: "Delegar a revisão" };
 }
 
 function linhaPr(pr) {
@@ -68,7 +67,7 @@ export function detalhePr(pr) {
     ["Branch", `<code>${esc(pr.branch)}</code>`],
     ["Checks", CHECKS[pr.checks] || esc(pr.checks)],
     ...(pr.pendencias || []).map((p) => [p.estado === "falhou" ? "Falhou" : "Em andamento", p.url?.startsWith("https://") ? linkExterno(p.url, p.nome) : esc(p.nome)]),
-    ["Revisão", REVISAO[pr.revisao] || "não pedida"],
+    ["Revisão no GitHub", REVISAO[pr.revisao] || "sem aprovação confirmada"],
     pr.autor && ["Autor", esc(pr.autor)],
     pr.status && ["Status no Project", esc(pr.status)],
     etapa && ["Quem revisa", esc(cadeiaDeVozes(etapa.executores).join(", depois "))],

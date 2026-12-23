@@ -1,3 +1,4 @@
+import { revisaoPendente } from "../nucleo/fila.js";
 import { api } from "../nucleo/api.js";
 import { aviso } from "../nucleo/aviso.js";
 import { $, esc } from "../nucleo/dom.js";
@@ -17,8 +18,8 @@ function itemAlvo(tipo, numeroAlvo) {
   return lista.find((i) => i.numero === Number(numeroAlvo));
 }
 
-function htmlDelegar(tipo, item) {
-  const liberar = item.checks === "ok" && item.revisao === "APPROVED" && item.integracao === "CLEAN" && !item.rascunho;
+export function htmlDelegar(tipo, item) {
+  const liberar = item.checks === "ok" && item.revisao === "APPROVED" && item.integracao === "CLEAN" && !item.rascunho && !revisaoPendente(item);
   const tarefas = Object.entries(estado.tarefas).filter(([id, t]) => (t.alvo === tipo || t.alvo === "qualquer") && (id !== "pr-concluir" || liberar));
   const agentes = Object.entries(estado.agentes);
   return `<h3>Delegar ${tipo === "pr" ? "PR" : "issue"} #${item.numero}</h3>

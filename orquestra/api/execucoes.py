@@ -53,6 +53,7 @@ def registrar(roteador):
         alvo = corpo.get("alvo") or {}
         if corpo["tarefa"] == "pr-concluir":
             github.validar_merge(projeto, alvo)
+            execucoes.validar_revisao(projeto, alvo)
             alvo = {**alvo, "repositorio": projeto["repositorio"]}
         prompt, modo = tarefas.montar_prompt(corpo["tarefa"], alvo, corpo.get("extra"))
         prompt = prompt_completo(prompt, corpo, projeto["id"], alvo.get("numero"))

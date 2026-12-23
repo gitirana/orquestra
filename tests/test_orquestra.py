@@ -140,6 +140,30 @@ class TesteRotas(unittest.TestCase):
 
 
 class TesteGithubETarefas(unittest.TestCase):
+    def test_delegacao_respeita_revisao_fora_da_primeira_pagina(self):
+        projeto = criar_projeto()
+        alvo = dict(numero=96, sha="a" * 40, base="b" * 40, repositorio="gitirana/buffd")
+        projeto["repositorio"] = alvo["repositorio"]
+        corpo = dict(tarefa="pr-concluir", alvo=alvo)
+        rota = f"/api/projetos/{projeto['id']}/delegar"
+        item = dict(id="aud", inicio=1, projeto=projeto["id"], alvo=alvo, status="pendente",
+                    auditoria={"revisao": {"decisao": "parcial"}})
+        registros = [item] + [dict(item, id=str(i), inicio=i, alvo={"numero": 97}) for i in range(2, 120)]
+        with (mock.patch("orquestra.api.execucoes.projeto_ou_404", return_value=projeto),
+              mock.patch.object(github, "validar_merge"),
+              mock.patch.object(execucoes.historico, "registros", return_value=registros),
+              mock.patch.object(execucoes, "iniciar_agente") as iniciar):
+            with self.assertRaises(erros.Conflito):
+                chamar("POST", rota, corpo)
+            item.update(status="ok", auditoria={"revisao": {"decisao": "aprovada"}})
+            execucoes.validar_revisao(projeto, alvo)
+            with self.assertRaises(erros.Conflito):
+                execucoes.validar_revisao(projeto, dict(alvo, base="c" * 40))
+            registros.append(dict(item, id="fix", inicio=121, auditoria=None, correcao={"origem": "aud"}))
+            with self.assertRaises(erros.Conflito):
+                chamar("POST", rota, corpo)
+            iniciar.assert_not_called()
+
     def test_resumo_de_checks(self):
         self.assertEqual(github._checks([{"conclusion": "SUCCESS"}, {"status": "IN_PROGRESS"}]), "pendente")
         self.assertEqual(github._checks([{"conclusion": "SUCCESS"}, {"conclusion": "FAILURE"}]), "falhou")

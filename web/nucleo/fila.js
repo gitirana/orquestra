@@ -73,6 +73,16 @@ const SITUACOES = {
 };
 const DECISOES = { parcial: ["Revisão parcial", "espera"], desatualizada: ["Versão anterior", "duvida"], aprovada: ["Aprovada", "feito"], corrigir: ["Pede correção", "espera"], bloqueada: ["Bloqueada", "espera"], invalida: ["Resposta inválida", "espera"] };
 
+export function auditoriaDoPr(pr) {
+  return estado.execucoes.find((e) => e.auditoria && e.projeto === estado.atual && e.alvo.numero === pr.numero);
+}
+
+export function revisaoPendente(pr) {
+  const ultima = estado.execucoes.find((e) => (e.auditoria || e.correcao) && e.projeto === estado.atual && e.alvo.numero === pr.numero);
+  return Boolean(ultima && (ultima.status !== "ok" || ultima.auditoria?.revisao?.decisao !== "aprovada"
+    || ultima.alvo.sha !== pr.sha || ultima.alvo.base !== pr.base));
+}
+
 export function versaoAnterior(e) {
   const pr = (e.auditoria || e.correcao) && estado.github?.prs?.find((p) => p.numero === e.alvo.numero);
   return Boolean(pr && (pr.sha !== e.alvo.sha || pr.base !== e.alvo.base));

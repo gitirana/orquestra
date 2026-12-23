@@ -105,3 +105,5 @@ Validar o fluxo com as CLIs autenticadas e o banco descartável do Buffd. Exigir
 ## Delegação do merge
 
 O painel mostra as verificações pendentes ou com falha e os links fornecidos pelo GitHub. Para delegar o merge, o PR precisa estar aberto, fora de rascunho, aprovado e com integração livre (CLEAN). Pelo menos uma verificação deve ter passado, sem falhas ou pendências. Ao delegar, o servidor consulta novamente o GitHub e compara os commits da base e da branch com os exibidos no painel. Se mudaram, atualize o painel e revise a nova versão. A aprovação não dispara merge automático.
+
+Se houver revisão supervisionada ou correção no histórico disponível do PR, a mais recente deve ser uma revisão aprovada para o mesmo repositório, commit e base. Uma correção exige nova revisão. O servidor verifica o histórico mesmo quando a execução saiu das 100 mais recentes do painel. Sem registro local, continuam valendo os requisitos do GitHub.
