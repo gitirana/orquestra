@@ -6,7 +6,7 @@ from unittest.mock import patch
 import apoio
 
 from orquestra import execucoes
-from orquestra.execucoes import diario, historico
+from orquestra.execucoes import diario, executor, historico
 
 
 class TesteDiario(unittest.TestCase):
@@ -18,6 +18,20 @@ class TesteDiario(unittest.TestCase):
         self.addCleanup(ambiente.stop)
         self.projeto = {"id": "teste", "caminho": pasta.name}
         self.item = execucoes.Execucao(self.projeto, "Analisar", {}, "fluxo")
+
+    def test_so_anuncia_fim_apos_fechar_diario(self):
+        diario.iniciar(self.item)
+        concluir = diario.concluir
+        estados = []
+
+        def observar(identificador):
+            estados.append(self.item.status)
+            concluir(identificador)
+
+        with patch.object(diario, "concluir", side_effect=observar):
+            executor.finalizar(self.item, "ok")
+        self.assertEqual(estados, ["rodando"])
+        self.assertEqual(self.item.status, "ok")
 
     def test_interrupcao_nao_repete_tarefa(self):
         diario.iniciar(self.item)

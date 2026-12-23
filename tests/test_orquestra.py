@@ -146,6 +146,22 @@ class TesteGithubETarefas(unittest.TestCase):
         self.assertEqual(github._checks([{"state": "SUCCESS"}]), "ok")
         self.assertEqual(github._checks([]), "sem checks")
 
+        self.assertEqual(github._checks([{"conclusion": "SKIPPED"}]), "sem checks")
+
+    def test_merge_exige_versao_e_aprovacao_atuais(self):
+        alvo = {"numero": 96, "sha": "a" * 40, "base": "b" * 40}
+        projeto = {"repositorio": "gitirana/buffd"}
+        pr = dict(number=96, state="OPEN", isDraft=False, headRefOid=alvo["sha"], baseRefOid=alvo["base"],
+                  reviewDecision="APPROVED", mergeStateStatus="CLEAN", statusCheckRollup=[{"state": "SUCCESS"}])
+        with mock.patch.object(gh, "consultar", return_value=pr) as consultar:
+            github.validar_merge(projeto, alvo)
+            for campo, valor in (("headRefOid", "c" * 40), ("baseRefOid", "d" * 40), ("isDraft", True),
+                                 ("reviewDecision", ""), ("mergeStateStatus", "BLOCKED"),
+                                 ("statusCheckRollup", [{"conclusion": "FAILURE"}])):
+                consultar.return_value = {**pr, campo: valor}
+                with self.subTest(campo=campo), self.assertRaises(erros.Conflito):
+                    github.validar_merge(projeto, alvo)
+
     def test_issue_do_pr(self):
         self.assertEqual(github._issue_do_pr({"title": "[auth][T005 #65]: x", "headRefName": "002-auth"}), 65)
         self.assertEqual(github._issue_do_pr({"title": "x", "headRefName": "feat/71-login"}), 71)
@@ -333,7 +349,9 @@ class TesteTriagem(unittest.TestCase):
     def test_proxima_acao_pelo_estado_do_pr(self):
         casos = [({"checks": "falhou"}, "corrigir"), ({"revisao": "CHANGES_REQUESTED"}, "corrigir"),
                  ({"rascunho": True}, "concluir"), ({"checks": "pendente"}, "aguardar"),
-                 ({"checks": "ok", "revisao": "APPROVED"}, "mesclar"), ({"checks": "ok"}, "revisar")]
+                 ({"checks": "sem checks", "revisao": "APPROVED"}, "aguardar"),
+                 ({"checks": "ok", "revisao": "APPROVED", "integracao": "DIRTY"}, "revisar"),
+                 ({"checks": "ok", "revisao": "APPROVED", "integracao": "CLEAN"}, "mesclar"), ({"checks": "ok"}, "revisar")]
         for pr, codigo in casos:
             with self.subTest(pr=pr):
                 self.assertEqual(triagem.proxima_acao(self.issue(), {"numero": 7, **pr})["codigo"], codigo)

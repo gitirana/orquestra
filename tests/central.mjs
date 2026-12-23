@@ -142,3 +142,13 @@ assert.match(relatorio, /Tentativa 1 · falhou/);
 assert.match(relatorio, /Tentativa 2 · aprovada/);
 assert.match(relatorio, /&lt;teste&gt;/);
 assert.doesNotMatch(relatorio, /<motivo>/);
+
+estado.execucoes = [];
+const limpo = { ...pr96, integracao: "CLEAN" };
+assert.match(detalhePr(limpo), /Delegar o merge/);
+assert.doesNotMatch(detalhePr({ ...limpo, integracao: "DIRTY" }), /Delegar o merge/);
+const falha = { estado: "falhou", url: "https://github.com/gitirana/buffd/actions", nome: "<server>" };
+const bloqueado = detalhePr({ ...limpo, checks: "falhou", pendencias: [falha] });
+assert.ok(bloqueado.includes(falha.url));
+assert.ok(bloqueado.includes("&lt;server&gt;"));
+assert.doesNotMatch(bloqueado, /Delegar o merge/);

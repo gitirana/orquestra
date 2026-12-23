@@ -30,6 +30,7 @@ function resumoDoPr(pr) {
   if (pr.rascunho) return { classe: "", icone: "prs", rotulo: "Rascunho", texto: "Ainda é um rascunho." };
   if (pr.checks === "pendente") return { classe: "", icone: "curso", rotulo: "Checks rodando", texto: "Os checks ainda estão rodando." };
   if (pr.checks !== "ok") return { classe: "", icone: "duvida", rotulo: "Sem checks", texto: "Nenhum check confirmado. Confira a integração contínua antes de mesclar." };
+  if (pr.revisao === "APPROVED" && pr.integracao !== "CLEAN") return { classe: "atencao", icone: "duvida", rotulo: "Conferir integração", texto: "O GitHub ainda não confirmou que o PR pode ser mesclado. Confira os bloqueios." };
   if (pr.revisao === "APPROVED") return { classe: "atencao", icone: "feito", rotulo: "Pronto para mesclar", texto: "Aprovado e com os checks em ordem. Falta só mesclar.", tarefa: "pr-concluir", acao: "Delegar o merge" };
   return { classe: "", icone: "prs", rotulo: "Falta revisar", texto: "Os checks estão em ordem. Falta revisar.", tarefa: "pr-revisar", acao: "Delegar a revisão" };
 }
@@ -66,6 +67,7 @@ export function detalhePr(pr) {
     anterior && ["Orquestra", esc(versaoAnterior(anterior) ? "Versão anterior" : situacao(anterior).rotulo)],
     ["Branch", `<code>${esc(pr.branch)}</code>`],
     ["Checks", CHECKS[pr.checks] || esc(pr.checks)],
+    ...(pr.pendencias || []).map((p) => [p.estado === "falhou" ? "Falhou" : "Em andamento", p.url?.startsWith("https://") ? linkExterno(p.url, p.nome) : esc(p.nome)]),
     ["Revisão", REVISAO[pr.revisao] || "não pedida"],
     pr.autor && ["Autor", esc(pr.autor)],
     pr.status && ["Status no Project", esc(pr.status)],

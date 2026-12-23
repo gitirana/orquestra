@@ -123,5 +123,7 @@ def finalizar(execucao, status):
     registro = execucao.registro_final(status)
     _registrar_resumo(execucao, registro)
     historico.gravar(registro, execucao.linhas)
-    execucao.encerrar(registro)
-    diario.concluir(execucao.id)
+    try:
+        diario.concluir(execucao.id)
+    finally:
+        execucao.encerrar(registro)

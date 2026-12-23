@@ -38,7 +38,8 @@ def _acompanhar(execucao, alvo, argumentos):
 
 def _disparar(execucao, alvo, *argumentos, registrado=False):
     with _trava:
-        if (execucao.auditoria or execucao.correcao) and any(e.auditoria or e.correcao for e in _ativas.values()):
+        if (execucao.auditoria or execucao.correcao) and any(
+                e.status == RODANDO and (e.auditoria or e.correcao) for e in _ativas.values()):
             raise erros.Conflito("Aguarde a revisão ou correção em curso para limitar o uso de memória.")
         if not registrado:
             diario.iniciar(execucao)

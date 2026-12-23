@@ -2,28 +2,56 @@ import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from . import gh, triagem
+from . import erros, gh, triagem
 
-CAMPOS_PR = "number,title,url,headRefName,headRefOid,baseRefOid,isDraft,reviewDecision,statusCheckRollup,updatedAt,author"
+CAMPOS_PR = "number,title,url,headRefName,headRefOid,baseRefOid,isDraft,mergeStateStatus,reviewDecision,statusCheckRollup,updatedAt,author"
 CAMPOS_ISSUE = "number,title,url,labels,updatedAt,assignees,body"
 FALHAS = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"}
-SUCESSOS = {"SUCCESS", "NEUTRAL", "SKIPPED"}
+IGNORADOS = {"NEUTRAL", "SKIPPED"}
 TTL_LISTAS = 60
 TTL_PROJETO = 180
 
 
+def _estado_check(check):
+    estado = (check.get("conclusion") or check.get("state") or "").upper()
+    if estado in FALHAS:
+        return "falhou"
+    if estado in IGNORADOS:
+        return "ignorado"
+    return "ok" if estado == "SUCCESS" else "pendente"
+
+
 def _checks(rollup):
-    estados = set()
-    for check in rollup or []:
-        conclusao = (check.get("conclusion") or "").upper()
-        estado = (check.get("state") or "").upper()
-        if conclusao in FALHAS or estado in FALHAS:
-            estados.add("falhou")
-        elif conclusao in SUCESSOS or estado in SUCESSOS:
-            estados.add("ok")
-        else:
-            estados.add("pendente")
+    estados = {_estado_check(check) for check in rollup or []}
     return next((s for s in ("falhou", "pendente", "ok") if s in estados), "sem checks")
+
+
+def _pendencias(rollup):
+    itens = []
+    for check in rollup or []:
+        estado = _estado_check(check)
+        if estado in ("falhou", "pendente"):
+            nome = check.get("name") or check.get("context") or "Verificação"
+            url = check.get("detailsUrl") or check.get("targetUrl") or ""
+            itens.append({"nome": nome, "estado": estado, "url": url if url.startswith("https://") else ""})
+    return sorted(itens, key=lambda item: item["estado"])
+
+
+def validar_merge(projeto, alvo):
+    numero = alvo.get("numero")
+    repo = projeto.get("repositorio")
+    if type(numero) is not int or numero < 1 or not re.fullmatch(r"[\w.-]+/[\w.-]+", repo or ""):
+        raise ValueError("Informe o repositório e o PR.")
+    campos = "number,state,headRefOid,baseRefOid,isDraft,mergeStateStatus,reviewDecision,statusCheckRollup"
+    pr = gh.consultar(["pr", "view", str(numero), "--repo", repo, "--json", campos])
+    if not pr or pr.get("number") != numero or pr.get("state") != "OPEN" or pr.get("isDraft") is not False:
+        raise erros.Conflito("O PR precisa estar aberto e fora de rascunho.")
+    for campo, chave in (("headRefOid", "sha"), ("baseRefOid", "base")):
+        if not re.fullmatch("[0-9a-f]{40}", pr.get(campo) or "") or pr[campo] != alvo.get(chave):
+            raise erros.Conflito("O PR ou sua base mudou. Atualize o painel antes de continuar.")
+    if (pr.get("reviewDecision") != "APPROVED" or pr.get("mergeStateStatus") != "CLEAN"
+            or _checks(pr.get("statusCheckRollup")) != "ok"):
+        raise erros.Conflito("O merge exige aprovação no GitHub, checks aprovados e integração livre de bloqueios.")
 
 
 def _issue_do_pr(pr):
@@ -58,6 +86,8 @@ def _pr(dados, status):
         "rascunho": dados.get("isDraft", False),
         "revisao": dados.get("reviewDecision") or "",
         "checks": _checks(dados.get("statusCheckRollup")),
+        "pendencias": _pendencias(dados.get("statusCheckRollup")),
+        "integracao": dados.get("mergeStateStatus") or "UNKNOWN",
         "autor": (dados.get("author") or {}).get("login", ""),
         "issue": _issue_do_pr(dados),
         "status": status.get(dados["number"], ""),

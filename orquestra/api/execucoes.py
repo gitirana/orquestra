@@ -1,4 +1,4 @@
-from .. import auditoria, cerebro, execucoes, resumos, tarefas
+from .. import auditoria, cerebro, execucoes, github, resumos, tarefas
 from ..execucoes.validacao import opcoes
 from .roteador import inteiro_ou_nada, projeto_ou_404
 
@@ -51,6 +51,9 @@ def registrar(roteador):
         corpo = requisicao.corpo
         projeto = projeto_ou_404(identificador)
         alvo = corpo.get("alvo") or {}
+        if corpo["tarefa"] == "pr-concluir":
+            github.validar_merge(projeto, alvo)
+            alvo = {**alvo, "repositorio": projeto["repositorio"]}
         prompt, modo = tarefas.montar_prompt(corpo["tarefa"], alvo, corpo.get("extra"))
         prompt = prompt_completo(prompt, corpo, projeto["id"], alvo.get("numero"))
         cadeia = execucoes.montar_cadeia(corpo["agente"], corpo.get("modelo"), corpo.get("fallback", True))

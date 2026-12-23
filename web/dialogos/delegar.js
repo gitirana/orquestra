@@ -1,12 +1,12 @@
 import { api } from "../nucleo/api.js";
 import { aviso } from "../nucleo/aviso.js";
 import { $, esc } from "../nucleo/dom.js";
-import { estado } from "../nucleo/estado.js";
+import { estado, projetoAtual } from "../nucleo/estado.js";
 import { abrirExecucao } from "../nucleo/navegacao.js";
 import { abrirDialogo, rodapeDialogo } from "../componentes/dialogo.js";
 
 const CARACTERES_POR_TOKEN = 4;
-const CAMPOS_DO_ALVO = ["numero", "titulo", "url"];
+const CAMPOS_DO_ALVO = ["numero", "titulo", "url", "sha", "base", "repositorio"];
 const PADRAO_POR_TIPO = {
   pr: { tarefa: "pr-revisar", agente: "codex" },
   issue: { tarefa: "issue-analisar", agente: "claude" },
@@ -18,7 +18,8 @@ function itemAlvo(tipo, numeroAlvo) {
 }
 
 function htmlDelegar(tipo, item) {
-  const tarefas = Object.entries(estado.tarefas).filter(([, t]) => t.alvo === tipo || t.alvo === "qualquer");
+  const liberar = item.checks === "ok" && item.revisao === "APPROVED" && item.integracao === "CLEAN" && !item.rascunho;
+  const tarefas = Object.entries(estado.tarefas).filter(([id, t]) => (t.alvo === tipo || t.alvo === "qualquer") && (id !== "pr-concluir" || liberar));
   const agentes = Object.entries(estado.agentes);
   return `<h3>Delegar ${tipo === "pr" ? "PR" : "issue"} #${item.numero}</h3>
     <p>${esc(item.titulo)}</p>
@@ -85,7 +86,7 @@ function escolherPadroes(form, tipo, tarefa) {
 
 function dialogoDelegar(tipo, numeroAlvo, tarefa) {
   const item = itemAlvo(tipo, numeroAlvo);
-  const alvo = { tipo, numero: item.numero, titulo: item.titulo, url: item.url };
+  const alvo = { tipo, numero: item.numero, titulo: item.titulo, url: item.url, sha: item.sha, base: item.base, repositorio: projetoAtual()?.repositorio };
   const contextos = { cerebro: "", resumos: "", instrucao: "" };
   abrirDialogo(
     htmlDelegar(tipo, item),

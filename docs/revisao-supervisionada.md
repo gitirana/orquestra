@@ -101,3 +101,7 @@ Limites de 64 mil caracteres na resposta, 500 no motivo e 15 achados. Cada achad
 ## Próximas decisões
 
 Validar o fluxo com as CLIs autenticadas e o banco descartável do Buffd. Exigir uma nova revisão e CI verde no commit publicado antes de qualquer entrega. Comparar tempo até a decisão, intervenções e regressões no mesmo commit.
+
+## Delegação do merge
+
+O painel mostra as verificações pendentes ou com falha e os links fornecidos pelo GitHub. Para delegar o merge, o PR precisa estar aberto, fora de rascunho, aprovado e com integração livre (CLEAN). Pelo menos uma verificação deve ter passado, sem falhas ou pendências. Ao delegar, o servidor consulta novamente o GitHub e compara os commits da base e da branch com os exibidos no painel. Se mudaram, atualize o painel e revise a nova versão. A aprovação não dispara merge automático.
