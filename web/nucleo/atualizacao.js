@@ -80,8 +80,9 @@ export async function atualizarEmSegundoPlano() {
   if (!id || document.hidden || emAndamento || !$("#conteudo")) return;
   emAndamento = true;
   try {
+    const sessao = estado.sessao;
     const resultados = await buscar(id);
-    if (id !== estado.atual) return;
+    if (id !== estado.atual || sessao !== estado.sessao) return;
     if (aplicar(resultados)) renderPendente = true;
     marcarAtualizacao();
     if (renderPendente && !emEdicao()) {

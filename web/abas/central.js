@@ -1,5 +1,5 @@
 import { $, esc, trocar } from "../nucleo/dom.js";
-import { estado } from "../nucleo/estado.js";
+import { estado, projetoAtual } from "../nucleo/estado.js";
 import { dispensar, devolver, grupo, revisaoDe, situacao } from "../nucleo/fila.js";
 import { duracao, normalizar, quantidade, tempoRelativo } from "../nucleo/formato.js";
 import { carregarGithub } from "../nucleo/github.js";
@@ -69,17 +69,34 @@ export function htmlFila(lista) {
     .join("");
 }
 
-const VAZIO = `
+function primeirosPassos(projeto, github) {
+  if (!projeto?.repositorio) return ["Projeto local cadastrado", "Conecte o GitHub para revisar pull requests ou use o fluxo local.", "editar-projeto", "Conectar GitHub"];
+  if (!github) return ["Consultando o GitHub…", "Você já pode conferir as ferramentas e definir o limite diário."];
+  if (github.prs.length) return ["Comece por um pull request", "Escolha o PR e confira o diff antes de enviar qualquer parte ao revisor.", "prs", "Escolher PR"];
+  if (github.issues.length) return ["Escolha a primeira tarefa", "Abra uma issue para conferir a próxima ação.", "issues", "Escolher issue"];
+  if (github.erros.length) return ["Consulta incompleta", "Confira a conexão e o acesso ao repositório em Uso, na opção Verificar ambiente.", "atualizar", "Tentar de novo"];
+  return ["Nenhuma tarefa aberta", "Quando houver um pull request ou uma issue, você poderá começar por aqui.", "atualizar", "Atualizar"];
+}
+
+export function htmlInicio(projeto, github) {
+  const [titulo, texto, acao, rotulo] = primeirosPassos(projeto, github);
+  const destino = ["prs", "issues"].includes(acao) ? `data-acao="aba" data-aba="${acao}"` : `data-acao="${acao}"`;
+  return `
   <div class="vazio vazio-inicial">
     <svg width="220" height="96" viewBox="0 0 220 96" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
       <path d="M8 20h204M8 48h204M8 76h204" opacity=".25"/>
       <rect x="24" y="11" width="62" height="18" rx="5" class="mancha"/><rect x="96" y="39" width="38" height="18" rx="5"/><rect x="142" y="67" width="54" height="18" rx="5"/>
       <path d="M91 20v28M138 48v28" stroke-dasharray="3 5"/>
     </svg>
-    <h2>A pauta ainda está em branco</h2>
-    <p>Escolha uma issue e inicie o fluxo. O trabalho de cada agente aparece aqui, no momento em que acontece.</p>
-    <button class="primario" data-acao="aba" data-aba="issues">Escolher issue</button>
+    <h2 role="status">${titulo}</h2>
+    <p>${texto}</p>
+    <div class="botoes">
+      ${acao ? `<button class="primario" ${destino}>${rotulo}</button>` : ""}
+      ${!projeto?.repositorio ? '<button data-acao="aba" data-aba="fluxo">Fluxo local</button>' : ""}
+      <button data-acao="aba" data-aba="uso">Ambiente e orçamento</button>
+    </div>
   </div>`;
+}
 
 function prepararProjeto() {
   if (projeto === estado.atual) return;
@@ -113,7 +130,7 @@ export function renderCentral() {
   const alvo = $("#conteudo");
   const lista = doProjeto();
   if (!lista.length) {
-    alvo.innerHTML = VAZIO;
+    alvo.innerHTML = htmlInicio(projetoAtual(), estado.github);
     return;
   }
   if (!$("#palco")) montarEstrutura(alvo);
@@ -130,8 +147,9 @@ export function renderCentral() {
 }
 
 function carregar(id, forcar) {
-  const github = carregarGithub(id, forcar);
-  github?.then(() => id === estado.atual && estado.aba === "central" && renderCentral()).catch(() => {});
+  const sessao = estado.sessao;
+  const github = projetoAtual()?.repositorio && carregarGithub(id, forcar);
+  if (github) github.then(() => sessao === estado.sessao && estado.aba === "central" && $("#conteudo") && renderCentral()).catch(() => {});
   return carregarResumos(id);
 }
 

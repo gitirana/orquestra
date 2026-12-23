@@ -7,8 +7,10 @@ import { abrirDialogo, rodapeDialogo } from "./dialogo.js";
 
 const ORIGEM = { agente: "escrito pelo agente", automatico: "deduzido do log", editado: "editado por você" };
 
-export function carregarResumos(id) {
-  return api(`/api/projetos/${id}/resumos`).then((r) => (estado.resumos = r));
+export async function carregarResumos(id) {
+  const sessao = estado.sessao;
+  const dados = await api(`/api/projetos/${id}/resumos`);
+  if (id === estado.atual && sessao === estado.sessao) estado.resumos = dados;
 }
 
 export const resumoDaExecucao = (id) => estado.resumos?.resumos.find((r) => r.execucao === id);

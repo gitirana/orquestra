@@ -18,7 +18,7 @@ const abaAtual = () => abas.find((aba) => aba.id === estado.aba);
 const PROJETO_VAZIO = `
   <div class="vazio vazio-inicial">
     <h2>Nenhum projeto ainda</h2>
-    <p>Cadastre um projeto com a pasta local, o repositório e os links do seu workflow.</p>
+    <p>Escolha uma pasta local e dê um nome ao projeto. Você pode conectar o GitHub depois.</p>
     <button class="primario" data-acao="novo-projeto">Cadastrar projeto</button>
   </div>`;
 
@@ -106,8 +106,9 @@ export function renderProjeto() {
 }
 
 function pedidosComuns(id, forcar) {
-  const pedidos = [api(`/api/execucoes?projeto=${id}`).then((e) => { if (id === estado.atual) estado.execucoes = e; })];
-  if (!estado.fluxo || forcar) pedidos.push(api(`/api/projetos/${id}/fluxo`).then((f) => { if (id === estado.atual) estado.fluxo = f; }));
+  const sessao = estado.sessao;
+  const pedidos = [api(`/api/execucoes?projeto=${id}`).then((e) => { if (id === estado.atual && sessao === estado.sessao) estado.execucoes = e; })];
+  if (!estado.fluxo || forcar) pedidos.push(api(`/api/projetos/${id}/fluxo`).then((f) => { if (id === estado.atual && sessao === estado.sessao) estado.fluxo = f; }));
   return pedidos;
 }
 
@@ -122,13 +123,16 @@ function renderAba(aba) {
 export async function carregarAba(forcar = false) {
   const id = estado.atual;
   const aba = abaAtual();
+  const sessao = estado.sessao;
   if (!id || !aba || !$("#conteudo")) return;
   try {
-    await Promise.all([...pedidosComuns(id, forcar), aba.carregar?.(id, forcar)]);
+    const resultados = await Promise.allSettled([...pedidosComuns(id, forcar), aba.carregar?.(id, forcar)]);
+    const falha = resultados.find((r) => r.status === "rejected");
+    if (falha) throw falha.reason;
   } catch (erro) {
-    aviso(erro.message, true);
+    if (sessao === estado.sessao && aba === abaAtual()) aviso(erro.message, true);
   }
-  if (id !== estado.atual || aba !== abaAtual() || !$("#conteudo")) return;
+  if (sessao !== estado.sessao || aba !== abaAtual() || !$("#conteudo")) return;
   renderAba(aba);
   renderLateral();
   marcarAtualizacao();

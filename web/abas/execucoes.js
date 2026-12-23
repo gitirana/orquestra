@@ -209,10 +209,12 @@ async function acompanharExecucao() {
 
 export async function acompanharRodando() {
   if (!estado.atual || document.hidden || !rodando().length) return;
-  if (estado.aba === "central" && execucaoPorId(estado.aberta)?.status === "rodando") await acompanharExecucao();
   const id = estado.atual;
+  const sessao = estado.sessao;
+  if (estado.aba === "central" && execucaoPorId(estado.aberta)?.status === "rodando") await acompanharExecucao();
+  if (sessao !== estado.sessao) return;
   const execucoes = await api(`/api/execucoes?projeto=${id}`);
-  if (id !== estado.atual) return;
+  if (sessao !== estado.sessao) return;
   estado.execucoes = execucoes;
   renderLateral();
   if (estado.aba === "central" || (abaGithubAberta() && estado.github)) renderAbaAtual();

@@ -27,6 +27,13 @@ ou `python app.py` (opções: `--porta 8765`, `--sem-navegador`). O app abre em 
 
 Os dados do app (projetos, agentes, histórico e logs das execuções) ficam em `%USERPROFILE%\.orquestra` (ou na pasta da variável `ORQUESTRA_DADOS`). Nada é gravado nos projetos, exceto quando você edita as rotas na aba Fluxo ou copia um workflow para um projeto novo.
 
+## Primeira revisão
+
+1. Em **Cadastrar projeto**, escolha uma pasta existente. Use **Detectar** ou informe o nome manualmente. O GitHub é opcional para o fluxo local. Para revisar um PR, informe `dono/projeto` ou a URL HTTPS ou SSH do repositório.
+2. Em **Uso**, verifique o ambiente e escolha o limite diário de chamadas. O padrão é sem limite. Zero pausa novas chamadas supervisionadas.
+3. Em **Agora**, escolha um PR ou abra a aba **Pull requests**. Confira o diff e selecione as partes antes de iniciar a revisão. Se a consulta falhar, confira o acesso em **Uso** e tente novamente.
+4. Acompanhe a execução em **Agora**. Consulte o [guia de revisão supervisionada](docs/revisao-supervisionada.md) para retomar uma revisão ou validar uma correção isolada.
+
 ## Economia de tokens
 
 - Status do GitHub vem do `gh`, com cache, sem passar por nenhum modelo.

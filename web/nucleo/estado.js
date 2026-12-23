@@ -4,7 +4,11 @@ export const FILTRO_CEREBRO_PADRAO = { tipo: "", situacao: "aberto", busca: "" }
 function estadoDoProjeto() {
   return {
     fluxo: null,
+    sessao: {},
+    execucoes: [],
+    cursor: 0,
     github: null,
+    consultaGithub: null,
     aberta: null,
     detalheAberto: false,
     issueAberta: null,
@@ -32,8 +36,6 @@ export const estado = {
   tarefas: {},
   atual: null,
   aba: "central",
-  execucoes: [],
-  cursor: 0,
   ...estadoDoProjeto(),
 };
 

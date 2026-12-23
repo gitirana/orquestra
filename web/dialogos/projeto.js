@@ -49,6 +49,22 @@ function preencherDetectado(form, campo, valor) {
   elemento.dataset.auto = "1";
 }
 
+function trocarPasta(form) {
+  delete form.dataset.deteccao;
+  for (const linha of $$(".par", form)) {
+    const campos = $$("input", linha);
+    if (campos.some((c) => !c.dataset.auto)) campos.forEach((c) => delete c.dataset.auto);
+  }
+  for (const campo of $$("[data-auto]", form)) {
+    campo.value = "";
+    delete campo.dataset.auto;
+  }
+  const preenchida = Boolean(form.elements.caminho.value.trim());
+  $("#campos-projeto", form).disabled = !preenchida;
+  $("#salvar-projeto", form).disabled = !preenchida;
+  $("#estado-deteccao", form).textContent = preenchida ? "Use Detectar ou preencha os campos manualmente." : "Informe a pasta do projeto.";
+}
+
 function liberarCampos(form) {
   $("#campos-projeto", form).disabled = false;
   $("#salvar-projeto", form).disabled = false;
@@ -66,16 +82,16 @@ function htmlProjeto(projeto) {
       <span class="rotulo-campo">Pasta local</span>
       <div class="pasta">
         <div class="campo-com-botao">
-          <input name="caminho" required value="${esc(p.caminho)}" placeholder="Escolha a pasta do projeto" autocomplete="off">
+          <input name="caminho" aria-label="Pasta local" required value="${esc(p.caminho)}" placeholder="Escolha a pasta do projeto" autocomplete="off">
           <button type="button" class="botao-interno" data-acao="escolher-pasta" title="Abrir o explorador de arquivos">${icone("pasta", 16)}<span>Procurar</span></button>
         </div>
         <button type="button" class="destaque" data-acao="detectar">${icone("busca", 16)}<span>Detectar</span></button>
       </div>
-      <span class="dica" id="estado-deteccao">${projeto ? "" : "Escolha a pasta para liberar os outros campos."}</span>
+      <span class="dica" role="status" id="estado-deteccao">${projeto ? "" : "Escolha a pasta para liberar os outros campos."}</span>
     </div>
     <fieldset id="campos-projeto" ${projeto ? "" : "disabled"}>
       ${base}
-      <div class="linha"><label>Nome<input name="nome" required value="${esc(p.nome)}"></label><label>Repositório GitHub (dono/nome)<input name="repositorio" value="${esc(p.repositorio)}"></label></div>
+      <div class="linha"><label>Nome<input name="nome" required value="${esc(p.nome)}"></label><label>GitHub (opcional)<input name="repositorio" placeholder="dono/projeto ou URL" value="${esc(p.repositorio)}"></label></div>
       <div class="linha-3"><label>GitHub Project: dono<input name="github_dono" value="${esc(github.dono)}"></label><label>GitHub Project: número<input name="github_numero" value="${esc(github.numero)}"></label><label>rotas.json (relativo)<input name="rotas" value="${esc(p.rotas)}" placeholder="scripts/ia/rotas.json"></label></div>
       <span class="rotulo-campo">Links do workflow</span>
       <div id="links">${(p.links.length ? p.links : [undefined]).map((l) => linhaLink(l)).join("")}</div>
@@ -120,12 +136,14 @@ function dialogoProjeto(projeto) {
       aviso("Projeto salvo");
       return async () => {
         estado.projetos = (await api("/api/estado")).projetos;
+        if (!projeto) estado.aba = "central";
         await selecionar(salvo.id);
       };
     },
     (form) => {
       form.addEventListener("input", (evento) => delete evento.target.dataset.auto);
       form.elements.base?.addEventListener("change", (evento) => aoEscolherBase(form, evento));
+      form.elements.caminho.addEventListener("input", () => trocarPasta(form));
       form.elements.caminho.addEventListener("keydown", (evento) => {
         if (evento.key !== "Enter") return;
         evento.preventDefault();
@@ -169,19 +187,27 @@ function aplicarDeteccao(form, dados) {
   return aplicarLinks(form, dados.links, true);
 }
 
+let sequencia = 0;
+
 async function detectar() {
   const form = $("#formulario");
   const caminho = form.elements.caminho.value.trim();
   const situacao = $("#estado-deteccao", form);
   if (!caminho) throw new Error("Escolha a pasta do projeto primeiro");
+  const chave = String(++sequencia);
+  form.dataset.deteccao = chave;
+  const atual = () => form.isConnected && form.dataset.deteccao === chave && form.elements.caminho.value.trim() === caminho;
   situacao.textContent = "Detectando…";
   let dados;
   try {
     dados = await api(`/api/detectar?caminho=${encodeURIComponent(caminho)}`);
   } catch (erro) {
-    situacao.textContent = erro.message;
-    throw erro;
+    if (!atual()) return;
+    liberarCampos(form);
+    situacao.textContent = erro.message + " Confira a pasta ou preencha os campos manualmente.";
+    return;
   }
+  if (!atual()) return;
   const novos = aplicarDeteccao(form, dados);
   liberarCampos(form);
   situacao.textContent = resumoDeteccao(dados, novos);
@@ -190,15 +216,20 @@ async function detectar() {
 async function escolherPasta(botao) {
   const form = $("#formulario");
   const situacao = $("#estado-deteccao", form);
+  const inicial = form.elements.caminho.value;
   botao.disabled = true;
   situacao.textContent = "Escolha a pasta na janela do explorador de arquivos…";
   try {
     const { caminho } = await api(`/api/escolher-pasta?inicial=${encodeURIComponent(form.elements.caminho.value)}`);
+    if (!form.isConnected || !$("#dialogo").open || form.elements.caminho.value !== inicial) return;
     if (!caminho) {
       situacao.textContent = "Nenhuma pasta selecionada.";
       return;
     }
-    form.elements.caminho.value = caminho;
+    if (form.elements.caminho.value !== caminho) {
+      form.elements.caminho.value = caminho;
+      trocarPasta(form);
+    }
     await detectar();
   } catch (erro) {
     situacao.textContent = erro.message;
