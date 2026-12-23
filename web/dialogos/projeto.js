@@ -4,14 +4,14 @@ import { $, $$, esc } from "../nucleo/dom.js";
 import { estado, projetoAtual } from "../nucleo/estado.js";
 import { carregarEstado, selecionar } from "../nucleo/navegacao.js";
 import { abrirDialogo, fecharDialogo, rodapeDialogo } from "../componentes/dialogo.js";
-import { ICONE_DETECTAR, ICONE_PASTA } from "../componentes/icones.js";
+import { icone } from "../componentes/icones.js";
 
 const PROJETO_NOVO = { nome: "", caminho: "", repositorio: "", projeto_github: null, rotas: "", links: [], ferramentas: [], notas: "" };
 const chaveDeUrl = (url) => url.trim().replace(/\/$/, "").toLowerCase();
 
 function linhaLink(link = { rotulo: "", url: "" }, automatico = false) {
   const marca = automatico ? ` data-auto="1"` : "";
-  return `<div class="par"><input name="rotulo" placeholder="Rótulo (ex.: Figma)" value="${esc(link.rotulo)}"${marca}><input name="url" placeholder="https://…" value="${esc(link.url)}"${marca}><button type="button" class="mini" data-acao="remover-linha">✕</button></div>`;
+  return `<div class="par"><input name="rotulo" aria-label="Rótulo do link" placeholder="Rótulo (ex.: Figma)" value="${esc(link.rotulo)}"${marca}><input name="url" aria-label="Endereço do link" placeholder="https://…" value="${esc(link.url)}"${marca}><button type="button" class="so-icone" aria-label="Remover link" data-acao="remover-linha">${icone("fechar", 16)}</button></div>`;
 }
 
 function aplicarLinks(form, links, substituirAutomaticos) {
@@ -67,9 +67,9 @@ function htmlProjeto(projeto) {
       <div class="pasta">
         <div class="campo-com-botao">
           <input name="caminho" required value="${esc(p.caminho)}" placeholder="Escolha a pasta do projeto" autocomplete="off">
-          <button type="button" class="botao-interno" data-acao="escolher-pasta" title="Abrir o explorador de arquivos">${ICONE_PASTA}<span>Procurar</span></button>
+          <button type="button" class="botao-interno" data-acao="escolher-pasta" title="Abrir o explorador de arquivos">${icone("pasta", 16)}<span>Procurar</span></button>
         </div>
-        <button type="button" class="destaque" data-acao="detectar">${ICONE_DETECTAR}<span>Detectar</span></button>
+        <button type="button" class="destaque" data-acao="detectar">${icone("busca", 16)}<span>Detectar</span></button>
       </div>
       <span class="dica" id="estado-deteccao">${projeto ? "" : "Escolha a pasta para liberar os outros campos."}</span>
     </div>
@@ -79,7 +79,7 @@ function htmlProjeto(projeto) {
       <div class="linha-3"><label>GitHub Project: dono<input name="github_dono" value="${esc(github.dono)}"></label><label>GitHub Project: número<input name="github_numero" value="${esc(github.numero)}"></label><label>rotas.json (relativo)<input name="rotas" value="${esc(p.rotas)}" placeholder="scripts/ia/rotas.json"></label></div>
       <span class="rotulo-campo">Links do workflow</span>
       <div id="links">${(p.links.length ? p.links : [undefined]).map((l) => linhaLink(l)).join("")}</div>
-      <div><button type="button" class="mini" data-acao="adicionar-linha">+ link</button></div>
+      <div><button type="button" class="mini" data-acao="adicionar-linha">Adicionar link</button></div>
       <label>Ferramentas (separadas por vírgula)<input name="ferramentas" value="${esc(p.ferramentas.join(", "))}" placeholder="Claude Code, Antigravity CLI, Codex CLI, Figma, Spec Kit"></label>
       <label>Notas <span class="dica">Use <code>## Título</code> para separar seções. #12, PR #8, exec:id, links e <code>\`caminho/arquivo\`</code> viram referências.</span><textarea name="notas" rows="8">${esc(p.notas)}</textarea></label>
       <div><button type="button" class="mini" data-acao="notas-padrao">Inserir seções padrão</button></div>

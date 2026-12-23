@@ -1,12 +1,11 @@
 import { api } from "./api.js";
 import { aviso } from "./aviso.js";
-import { $, $$, esc } from "./dom.js";
-import { estado, projetoAtual, rodando, trocarProjeto } from "./estado.js";
-import { linkExterno } from "../componentes/links.js";
-import { htmlNotas } from "../componentes/notas.js";
+import { $, $$, esc, trocar } from "./dom.js";
+import { estado, projetoAtual, trocarProjeto } from "./estado.js";
+import { grupo } from "./fila.js";
+import { nomeDoTema } from "./tema.js";
+import { icone } from "../componentes/icones.js";
 import { marcarAtualizacao } from "./atualizacao.js";
-
-const LINKS_EM_DESTAQUE = 4;
 
 let abas = [];
 
@@ -17,14 +16,14 @@ export function configurarAbas(lista) {
 const abaAtual = () => abas.find((aba) => aba.id === estado.aba);
 
 const PROJETO_VAZIO = `
-  <div class="vazio">
-    <h3>Nenhum projeto ainda</h3>
-    <p>Cadastre um projeto com a pasta local, o repositório e os links do seu workflow.</p><br>
-    <button class="primario" data-acao="novo-projeto">+ Novo projeto</button>
+  <div class="vazio vazio-inicial">
+    <h2>Nenhum projeto ainda</h2>
+    <p>Cadastre um projeto com a pasta local, o repositório e os links do seu workflow.</p>
+    <button class="primario" data-acao="novo-projeto">Cadastrar projeto</button>
   </div>`;
 
 const htmlFalha = (erro) => `
-  <div class="erros">Não foi possível mostrar esta aba: ${esc(erro.message)}<br>
+  <div class="faixa">Não foi possível mostrar esta aba: ${esc(erro.message)}<br>
   Se o orquestra foi atualizado, encerre o servidor antigo, rode <code>python app.py</code> de novo e recarregue a página.</div>`;
 
 export async function carregarEstado() {
@@ -35,14 +34,51 @@ export async function carregarEstado() {
   $("#principal").innerHTML = PROJETO_VAZIO;
 }
 
+function contagens(id) {
+  const lista = estado.execucoes.filter((e) => e.projeto === id);
+  return { atencao: lista.filter((e) => grupo(e) === "atencao").length, curso: lista.filter((e) => e.status === "rodando").length };
+}
+
+function htmlSeletor() {
+  const p = projetoAtual();
+  const outros = estado.projetos.map((o) => `<button class="item-menu" data-acao="selecionar" data-id="${o.id}" ${o.id === estado.atual ? 'aria-current="true"' : ""}>${esc(o.nome)}</button>`).join("");
+  return `
+    <button type="button" class="seletor" data-acao="alternar-menu" data-menu="projetos" aria-expanded="false" aria-controls="menu-projetos" data-foco="seletor">
+      <span><strong>${esc(p?.nome || "Escolher projeto")}</strong>${p?.repositorio ? `<small>${esc(p.repositorio)}</small>` : ""}</span>${icone("abrir", 16)}
+    </button>
+    <div class="painel-menu" id="menu-projetos" hidden>
+      ${outros}
+      <hr>
+      ${p ? `<button class="item-menu" data-acao="editar-projeto">Editar ${esc(p.nome)}</button>` : ""}
+      <button class="item-menu" data-acao="novo-projeto">Novo projeto</button>
+    </div>`;
+}
+
+function botaoDaAba(aba, avisos) {
+  const ativa = estado.atual && estado.aba === aba.id;
+  const selo = aba.id !== "central" ? "" : avisos.atencao ? `<span class="aviso-aba" aria-label="${avisos.atencao} esperando você">${avisos.atencao}</span>` : "";
+  return `<button class="aba ${aba.extra ? "extra" : ""} ${ativa ? "ativa" : ""}" data-acao="aba" data-aba="${aba.id}" data-foco="aba-${aba.id}" ${ativa ? 'aria-current="page"' : ""} ${estado.atual ? "" : "disabled"}>${icone(aba.icone)}<span class="rotulo-longo">${aba.rotulo}</span><span class="rotulo-curto">${aba.curto || aba.rotulo}</span>${selo}</button>`;
+}
+
+function htmlRodape(classe) {
+  return `
+    <button class="${classe}" data-acao="agentes">${icone("agentes")}Agentes e modelos</button>
+    <button class="${classe}" data-acao="uso-geral">${icone("geral")}Uso geral</button>
+    <button class="${classe}" data-acao="temas">${icone("tema")}Tema: ${nomeDoTema()}</button>`;
+}
+
 export function renderLateral() {
-  $("#menu-movel").textContent = (projetoAtual()?.nome || "Projetos") + " ▾";
-  $("#lista-projetos").innerHTML = estado.projetos
-    .map((p) => {
-      const ativos = rodando().filter((e) => e.projeto === p.id).length;
-      return `<button class="item-projeto ${p.id === estado.atual ? "ativo" : ""}" data-acao="selecionar" data-id="${p.id}"><span>${esc(p.nome)}</span>${ativos ? `<span class="selo info">${ativos} rodando</span>` : ""}</button>`;
-    })
-    .join("");
+  const avisos = contagens(estado.atual);
+  document.title = avisos.atencao ? `(${avisos.atencao}) Orquestra` : "Orquestra";
+  trocar($("#seletor-projeto"), htmlSeletor());
+  trocar($("#menu-abas"), `
+    ${abas.map((aba) => botaoDaAba(aba, avisos)).join("")}
+    <button type="button" class="aba so-movel" data-acao="alternar-menu" data-menu="mais" aria-expanded="false" aria-controls="menu-mais" data-foco="mais">${icone("mais")}<span class="rotulo-curto">Mais</span></button>
+    <div class="painel-menu" id="menu-mais" hidden>
+      ${abas.filter((a) => a.extra).map((a) => `<button class="item-menu" data-acao="aba" data-aba="${a.id}">${icone(a.icone)}${a.rotulo}</button>`).join("")}
+      ${htmlRodape("item-menu")}
+    </div>`);
+  trocar($("#rodape-lateral"), htmlRodape("aba"));
 }
 
 export function selecionar(id) {
@@ -52,38 +88,20 @@ export function selecionar(id) {
   return carregarAba();
 }
 
-function htmlChips(destaques, outros, ferramentas) {
-  if (!destaques.length && !ferramentas.length) return "";
-  const gatilho = (menu, rotulo, total) => `<button type="button" class="chip menu" data-acao="alternar-menu" data-menu="${menu}" aria-expanded="false">${rotulo} (${total}) ▾</button>`;
-  const painel = (menu, itens) => `<div class="painel-menu" id="menu-${menu}" hidden>${itens}</div>`;
-  return `
-    <div class="chips">
-      ${destaques.map((l) => linkExterno(l.url, l.rotulo, "chip")).join("")}
-      ${outros.length ? gatilho("links", "Mais links", outros.length) : ""}
-      ${ferramentas.length ? gatilho("ferramentas", "Ferramentas", ferramentas.length) : ""}
-    </div>
-    ${outros.length ? painel("links", outros.map((l) => linkExterno(l.url, l.rotulo)).join("")) : ""}
-    ${ferramentas.length ? painel("ferramentas", ferramentas.map((f) => `<span>${esc(f)}</span>`).join("")) : ""}`;
-}
+const ESPERA = `<div class="esqueleto" aria-label="Carregando"><span></span><span></span><span></span><span></span></div>`;
+
+export const htmlAtualizar = (extra = "") => `
+  <div class="botoes">
+    <span class="dica" id="ultima-atualizacao"></span>
+    <button class="so-icone" data-acao="atualizar" aria-label="Atualizar dados" title="Atualizar dados">${icone("atualizar")}</button>
+    ${extra}
+  </div>`;
 
 export function renderProjeto() {
-  const p = projetoAtual();
-  const destaques = p.links.slice(0, LINKS_EM_DESTAQUE);
-  const outros = p.links.slice(LINKS_EM_DESTAQUE);
-  const repositorio = p.repositorio ? ` · ${linkExterno(`https://github.com/${p.repositorio}`, p.repositorio)}` : "";
+  const aba = abaAtual();
   $("#principal").innerHTML = `
-    <header class="cabecalho">
-      <div><h1>${esc(p.nome)}</h1><div class="sub">${esc(p.caminho)}${repositorio}</div></div>
-      <div class="botoes">
-        <span class="dica" id="ultima-atualizacao"></span>
-        <button class="secundario" data-acao="atualizar" data-rotulo="Atualizar dados">Atualizar dados</button>
-        <button class="secundario" data-acao="editar-projeto">Editar</button>
-      </div>
-    </header>
-    ${htmlChips(destaques, outros, p.ferramentas)}
-    ${htmlNotas(p.secoes)}
-    <nav class="abas">${abas.map((aba) => `<button class="aba ${estado.aba === aba.id ? "ativa" : ""}" data-acao="aba" data-aba="${aba.id}">${aba.rotulo}</button>`).join("")}</nav>
-    <section id="conteudo"><div class="dica">Carregando…</div></section>`;
+    ${aba.semTitulo ? "" : `<header class="topo"><h1>${esc(aba.rotulo)}</h1>${htmlAtualizar()}</header>`}
+    <section id="conteudo" class="pagina-${aba.id}">${ESPERA}</section>`;
   marcarAtualizacao();
 }
 
@@ -130,26 +148,33 @@ export function atualizarAbaAtual() {
 
 export function abrirAba(id) {
   estado.aba = id;
+  if (!estado.atual) return;
+  renderLateral();
   renderProjeto();
+  $("#principal").scrollTop = 0;
   return carregarAba();
 }
 
 export function abrirExecucao(id) {
   estado.aberta = id;
-  return abrirAba("execucoes");
+  estado.detalheAberto = true;
+  return abrirAba("central");
 }
 
 export const ACOES_NAVEGACAO = {
   selecionar: (d) => selecionar(d.id),
-  aba: (d) => abrirAba(d.aba),
+  aba: (d) => {
+    estado.detalheAberto = false;
+    return abrirAba(d.aba);
+  },
   atualizar: async (_, botao) => {
     botao.disabled = true;
-    botao.textContent = "Atualizando…";
+    botao.setAttribute("aria-busy", "true");
     try {
       await carregarAba(true);
     } finally {
       botao.disabled = false;
-      botao.textContent = botao.dataset.rotulo || "Atualizar";
+      botao.removeAttribute("aria-busy");
     }
   },
   "alternar-menu": (d, botao) => {
@@ -166,11 +191,12 @@ function definirMenu(painel, botao, aberto) {
   botao.setAttribute("aria-expanded", String(aberto));
 }
 
-export function fecharMenus() {
+export function fecharMenus(devolverFoco = false) {
   $$(".painel-menu:not([hidden])").forEach((painel) => {
     const menu = painel.id.replace("menu-", "");
     const botao = $(`[data-acao="alternar-menu"][data-menu="${menu}"]`);
     definirMenu(painel, botao, false);
+    if (devolverFoco) botao.focus();
   });
 }
 
@@ -182,5 +208,9 @@ export function aoClicarFora(evento) {
 }
 
 export function aoTeclarMenu(evento) {
-  if (evento.key === "Escape") fecharMenus();
+  if (evento.key !== "Escape" || $("dialog[open]")) return;
+  if ($(".painel-menu:not([hidden])")) return fecharMenus(true);
+  if (!estado.detalheAberto) return;
+  estado.detalheAberto = false;
+  renderAbaAtual();
 }

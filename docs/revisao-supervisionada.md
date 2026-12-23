@@ -1,12 +1,16 @@
 # Revisão supervisionada
 
-[Abrir o design no Figma](https://www.figma.com/design/zRCfkLHPUveUha4OBHhtIF/Orquestra?node-id=4-3) · Os registros mostrados nos três quadros são ilustrativos.
+As regras visuais estão em [DESIGN.md](../DESIGN.md).
 
 ## Operação
 
-A **Fila de trabalho** reúne as 100 execuções mais recentes do projeto em blocos de 30. Pendências aparecem antes das tarefas em curso e do histórico. Em cada grupo, a execução mais recente vem primeiro. Os números representam tentativas, portanto uma nova aprovação não apaga uma falha anterior.
+A seção **Agora** reúne as 100 execuções mais recentes do projeto. No topo, cada agente tem uma linha no tempo. Um quadrado vazado marca quem estava sem cota, e o tracejado leva a quem assumiu. Laranja sempre significa que a execução espera você.
 
-Busque por título, agente, ação, ID, motivo ou número da issue, como `#96`. A busca ignora acentos e maiúsculas. Abra o motivo para conferir os arquivos e linhas ou selecione a tarefa para consultar o log. Os filtros respeitam a busca. Trocar de projeto limpa a seleção.
+A fila tem três grupos: **Esperando você**, **Em curso** e **Histórico**. Uma falha sai de **Esperando você** quando a mesma ação roda de novo para a mesma issue, ou quando você usa **Deixar para lá**. Ela continua no histórico com o resultado original. **Deixar para lá** fica guardado só no navegador.
+
+Se a revisão pedir correção, o detalhe oferece a ação `corrigir` do fluxo. Depois da correção, oferece revisar de novo. Nada é liberado sem uma nova revisão.
+
+Busque por título, agente, ação, ID, motivo ou número da issue, como `#96`. A busca ignora acentos e maiúsculas. Trocar de projeto limpa a busca e a seleção.
 
 ## Após uma interrupção
 
@@ -20,7 +24,7 @@ O piloto usa Python 3.10+, Git e Claude Code autenticado. A configuração norma
 
 1. Execute `python -m unittest discover tests`. Para o teste de interface use `node tests/central.mjs` com Node 22.23 ou superior.
 2. Confira a configuração com `python -m orquestra.motor auditar --rotas docs/auditoria.json --simular`. A simulação monta o contexto local sem chamar o modelo.
-3. Para usar a interface, execute `python app.py` e informe `docs/auditoria.json` como caminho de rotas do projeto de teste. Em Fluxo, selecione auditar. A CLI equivalente é `python -m orquestra.motor auditar --rotas docs/auditoria.json`. Apenas as execuções iniciadas pelo painel aparecem na Central.
+3. Para usar a interface, execute `python app.py` e informe `docs/auditoria.json` como caminho de rotas do projeto de teste. Em Fluxo, selecione Auditar diff. A CLI equivalente é `python -m orquestra.motor auditar --rotas docs/auditoria.json`. Apenas as execuções iniciadas pelo painel aparecem em Agora.
 4. Confira a resposta em `.ai/revisao/auditoria.json` e o histórico em `.ai/logs/fluxo.jsonl`. Mantenha os dois locais. Evite auditorias simultâneas na mesma pasta. O arquivo de saída contém a última resposta.
 5. Verifique os achados antes de corrigir e repita a auditoria. Não há merge automático.
 

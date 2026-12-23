@@ -5,10 +5,11 @@ A **Central** prioriza pendências, permite buscar por agente ou issue e sinaliz
 Painel local para gerenciar projetos e orquestrar os agentes de IA de cada fase do workflow (Claude Code, Antigravity CLI, Codex CLI), com foco em gastar o mínimo de tokens.
 
 - **Projetos:** pasta local, repositório, GitHub Project, links (Figma, deploy, docs...) e ferramentas usadas.
-- **Issues e Pull requests:** abas separadas. Issues com filtros, bloqueio e próxima ação, e botão principal para iniciar o fluxo; PRs com checks, revisão, status no GitHub Project, fase do workflow e quem é o responsável por ela (ou o agente rodando naquele item agora).
+- **Agora:** uma linha do tempo por agente, com cada execução e as passagens de vez quando a cota acaba. Embaixo, o que espera você, o que está em curso e o histórico. O detalhe traz os achados da revisão, a ação que resolve, o registro ao vivo e os tokens.
+- **Issues e Pull requests:** seções separadas. Issues agrupadas pela próxima ação, com filtros, bloqueio e o caminho de cada uma no fluxo; PRs com checks, revisão, status no GitHub Project e quem revisa.
 - **Ações por item:** abrir no GitHub e resolver você mesmo, ou delegar a um agente escolhendo agente, modelo e fallback (revisar, corrigir apontamentos, concluir e fazer merge, analisar ou implementar issue, prompt livre). O prompt e o tamanho estimado em tokens aparecem antes do envio.
-- **Fluxo:** lê o `rotas.json` do projeto (o mesmo do `.\ia`) e deixa trocar, reordenar, adicionar e remover os executores de cada etapa. Também roda as ações: as não interativas em segundo plano, com log ao vivo; as interativas ou com confirmação, numa janela de terminal.
-- **Execuções e uso:** log de cada delegação, cancelamento, tokens e custo do Claude Code (via `stream-json`), pulos por cota e o resumo do `.ai/logs/fluxo.jsonl`.
+- **Fluxo:** mapa das ações do `rotas.json` do projeto (o mesmo do `.\ia`), em cards que você move e liga entre si. Deixa trocar, reordenar, adicionar e remover os executores de cada etapa. Também roda as ações: as não interativas em segundo plano, com log ao vivo; as interativas ou com confirmação, numa janela de terminal.
+- **Uso:** quanto cada agente assumiu, tokens e custo do Claude Code (via `stream-json`), pulos por cota e o resumo do `.ai/logs/fluxo.jsonl`.
 
 ## Requisitos
 
@@ -51,7 +52,7 @@ python -m orquestra.motor migrar --projeto C:\caminho\do\projeto
 ```
 
 - `migrar` copia o `EXECUTORES` do `fluxo.py` antigo para o `rotas.json`. Depois disso, o `scripts/ia/fluxo.py` do projeto pode virar uma cópia de `orquestra/motor/atalho.py`, que acha o Orquestra (variável `ORQUESTRA`, a própria pasta ou o caminho que o app grava em `~/.orquestra/instalacao.json` ao abrir) e chama o motor.
-- A aba Fluxo roda pelo motor, dentro do app, as ações de projetos com `executores` no `rotas.json`: log ao vivo, cancelamento e tentativas na aba Execuções. Um executor com `"formato": "claude-stream"` (comando do `claude` com `--output-format stream-json --verbose`) também soma tokens e custo, e a saída gravada é a resposta final. Projetos com o `fluxo.py` antigo continuam rodando o script como antes.
+- A aba Fluxo roda pelo motor, dentro do app, as ações de projetos com `executores` no `rotas.json`: log ao vivo, cancelamento e tentativas na seção Agora. Um executor com `"formato": "claude-stream"` (comando do `claude` com `--output-format stream-json --verbose`) também soma tokens e custo, e a saída gravada é a resposta final. Projetos com o `fluxo.py` antigo continuam rodando o script como antes.
 - O que é específico de um projeto fica em `scripts/ia/ganchos.py`, opcional: `preparar(valores, raiz)` ajusta os argumentos antes de cada ação, e cada etapa `gate` chama a função de mesmo nome do seu `verifica`, com `(valores, raiz)`.
 
 ## Testes

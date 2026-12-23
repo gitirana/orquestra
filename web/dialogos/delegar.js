@@ -71,18 +71,19 @@ function atualizarModelos(form) {
   const modeloAtual = form.elements.modelo.value;
   form.elements.modelo.innerHTML = agente.modelos.map((m) => `<option ${m === modeloAtual ? "selected" : ""}>${esc(m)}</option>`).join("");
   const reservas = (agente.fallback || []).filter((r) => !r.endsWith(":opus"));
-  $("#cadeia").textContent = reservas.length ? `(depois: ${reservas.join(" → ")})` : "(sem reserva configurada)";
+  $("#cadeia").textContent = reservas.length ? `(depois: ${reservas.join(", ")})` : "(sem reserva configurada)";
 }
 
-function escolherPadroes(form, tipo) {
+function escolherPadroes(form, tipo, tarefa) {
   const padrao = PADRAO_POR_TIPO[tipo];
-  if (estado.tarefas[padrao.tarefa]) form.elements.tarefa.value = padrao.tarefa;
+  const escolhida = [tarefa, padrao.tarefa].find((t) => estado.tarefas[t]);
+  if (escolhida) form.elements.tarefa.value = escolhida;
   form.elements.agente.value = padrao.agente in estado.agentes ? padrao.agente : Object.keys(estado.agentes)[0];
   atualizarModelos(form);
   if (form.elements.agente.value === "claude") form.elements.modelo.value = "sonnet";
 }
 
-function dialogoDelegar(tipo, numeroAlvo) {
+function dialogoDelegar(tipo, numeroAlvo, tarefa) {
   const item = itemAlvo(tipo, numeroAlvo);
   const alvo = { tipo, numero: item.numero, titulo: item.titulo, url: item.url };
   const contextos = { cerebro: "", resumos: "", instrucao: "" };
@@ -111,7 +112,7 @@ function dialogoDelegar(tipo, numeroAlvo) {
         atualizarModelos(form);
         const texto = previaDoPrompt(form, alvo, contextos);
         $("#previa").textContent = texto || "(escreva o prompt em Instruções extras)";
-        $("#tamanho").textContent = `· ${texto.length} caracteres ≈ ${Math.ceil(texto.length / CARACTERES_POR_TOKEN)} tokens`;
+        $("#tamanho").textContent = `${texto.length} caracteres ≈ ${Math.ceil(texto.length / CARACTERES_POR_TOKEN)} tokens`;
       };
       const tocados = new Set();
       Promise.all([carregarContexto(form, "cerebro", alvo, contarRegistros, tocados), carregarContexto(form, "resumos", alvo, contarResumos, tocados)]).then(([cerebro, resumos]) => {
@@ -119,7 +120,7 @@ function dialogoDelegar(tipo, numeroAlvo) {
         Object.assign(contextos, { cerebro: cerebro.texto, resumos: resumos.texto, instrucao: resumos.instrucao || "" });
         atualizar();
       });
-      escolherPadroes(form, tipo);
+      escolherPadroes(form, tipo, tarefa);
       form.addEventListener("change", (evento) => tocados.add(evento.target.name));
       form.addEventListener("input", atualizar);
       atualizar();
@@ -128,5 +129,5 @@ function dialogoDelegar(tipo, numeroAlvo) {
 }
 
 export const ACOES_DELEGAR = {
-  delegar: (d) => dialogoDelegar(d.tipo, d.numero),
+  delegar: (d) => dialogoDelegar(d.tipo, d.numero, d.tarefa),
 };

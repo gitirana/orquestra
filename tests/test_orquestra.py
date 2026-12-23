@@ -90,6 +90,24 @@ class TesteRotas(unittest.TestCase):
         self.assertEqual(fases["spec"]["seguinte"], [])
         self.assertIsNone(fases["entregar"]["seguinte"])
 
+    def test_definir_regras_grava_seguinte_so_quando_informada(self):
+        projeto = criar_projeto()
+        rotas.definir_regras(projeto, "spec", [], [], False)
+        self.assertNotIn("seguinte", rotas.ler(projeto)["acoes"]["spec"])
+        rotas.definir_regras(projeto, "spec", [], [], False, ["tarefa", "tarefa"])
+        self.assertEqual(rotas.ler(projeto)["acoes"]["spec"]["seguinte"], ["tarefa"])
+        rotas.definir_regras(projeto, "spec", [], ["Revisada"], False)
+        self.assertEqual(rotas.ler(projeto)["acoes"]["spec"]["seguinte"], ["tarefa"])
+        rotas.definir_regras(projeto, "spec", [], [], False, [])
+        self.assertEqual(rotas.ler(projeto)["acoes"]["spec"]["seguinte"], [])
+
+    def test_definir_regras_rejeita_seguinte_invalida(self):
+        projeto = criar_projeto()
+        for invalida in (["inexistente"], ["spec"], "tarefa"):
+            with self.assertRaises(ValueError):
+                rotas.definir_regras(projeto, "spec", [], [], False, invalida)
+        self.assertNotIn("seguinte", rotas.ler(projeto)["acoes"]["spec"])
+
     def test_definir_executores_preserva_quebra_de_linha(self):
         projeto = criar_projeto("\r\n")
         rotas.definir_executores(projeto, "spec", 0, ["haiku", "agy"])

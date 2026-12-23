@@ -1,4 +1,4 @@
-export const FILTRO_ISSUES_PADRAO = { busca: "", rotulo: "", responsavel: "", situacao: "", agrupar: "status" };
+export const FILTRO_ISSUES_PADRAO = { busca: "", rotulo: "", responsavel: "", situacao: "", agrupar: "proxima" };
 export const FILTRO_CEREBRO_PADRAO = { tipo: "", situacao: "aberto", busca: "" };
 
 function estadoDoProjeto() {
@@ -6,6 +6,10 @@ function estadoDoProjeto() {
     fluxo: null,
     github: null,
     aberta: null,
+    detalheAberto: false,
+    issueAberta: null,
+    prAberto: null,
+    faseAberta: null,
     cerebro: null,
     documentacao: null,
     documentoAberto: null,
