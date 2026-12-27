@@ -1,4 +1,5 @@
 import http.client
+import io
 import json
 import tempfile
 import threading
@@ -10,23 +11,54 @@ import apoio
 from orquestra import agentes, gh, github, projetos, servidor
 
 
+class ConexaoEmMemoria:
+    def __init__(self):
+        self.entrada = io.BytesIO()
+        self.saida = io.BytesIO()
+
+    def makefile(self, modo, *args):
+        return self.entrada if modo == "rb" else self.saida
+
+    def sendall(self, dados):
+        self.saida.write(dados)
+
+    def pedir(self, metodo, caminho, cabecalhos, dados):
+        corpo = dados or b""
+        cabecalhos["Content-Length"] = str(len(corpo))
+        linhas = [f"{metodo} {caminho} HTTP/1.0", *(f"{k}: {v}" for k, v in cabecalhos.items()), "", ""]
+        self.entrada = io.BytesIO("\r\n".join(linhas).encode() + corpo)
+        servidor.Manipulador(self, ("127.0.0.1", 0), None)
+        self.entrada = io.BytesIO(self.saida.getvalue())
+        resposta = http.client.HTTPResponse(self)
+        resposta.begin()
+        return resposta, resposta.read()
+
+
 class TesteServidor(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.http = servidor.Servidor(("127.0.0.1", 0), servidor.Manipulador)
+        try:
+            cls.http = servidor.Servidor(("127.0.0.1", 0), servidor.Manipulador)
+        except PermissionError:
+            cls.http = None
+            return
         threading.Thread(target=cls.http.serve_forever, daemon=True).start()
 
     @classmethod
     def tearDownClass(cls):
+        if cls.http is None:
+            return
         cls.http.shutdown()
         cls.http.server_close()
 
     def pedir(self, metodo, caminho, corpo=None, token=servidor.TOKEN, host="127.0.0.1", bruto=None):
-        conexao = http.client.HTTPConnection("127.0.0.1", self.http.server_address[1], timeout=10)
         cabecalhos = {"Host": host, servidor.CABECALHO_TOKEN: token}
         dados = bruto if bruto is not None else (json.dumps(corpo).encode() if corpo is not None else None)
         if dados is not None:
             cabecalhos["Content-Type"] = "application/json"
+        if self.http is None:
+            return ConexaoEmMemoria().pedir(metodo, caminho, cabecalhos, dados)
+        conexao = http.client.HTTPConnection("127.0.0.1", self.http.server_address[1], timeout=10)
         conexao.request(metodo, caminho, body=dados, headers=cabecalhos)
         resposta = conexao.getresponse()
         conteudo = resposta.read()
@@ -44,6 +76,8 @@ class TesteServidor(unittest.TestCase):
         self.assertNotIn(servidor.MARCADOR_TOKEN.encode(), conteudo)
 
     def test_porta_ocupada_nao_aceita_segundo_servidor(self):
+        if self.http is None:
+            self.skipTest("Ambiente sem permissão para abrir sockets locais")
         with self.assertRaises(OSError):
             servidor.Servidor(("127.0.0.1", self.http.server_address[1]), servidor.Manipulador)
 

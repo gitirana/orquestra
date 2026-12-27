@@ -39,6 +39,8 @@ class Execucao:
         self.base = 0
         self.uso = {"prompt_caracteres": len(prompt)}
         self.tentativas = []
+        self.auditoria = None
+        self.correcao = None
         self.inicio = time.time()
         self.fim = None
         self.processo = None
@@ -78,4 +80,6 @@ class Execucao:
             "id": self.id, "projeto": self.projeto, "titulo": self.titulo, "alvo": self.alvo, "tipo": self.tipo, "acao": self.acao, "simulada": self.simulada,
             "status": self.status, "agente": self.agente, "uso": self.uso, "tentativas": self.tentativas,
             "inicio": self.inicio, "fim": self.fim,
+            **({"correcao": self.correcao} if self.correcao else {}),
+            **({"auditoria": self.auditoria} if self.auditoria else {}),
         }

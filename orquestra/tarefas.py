@@ -21,11 +21,12 @@ TAREFAS = {
         "rotulo": "Concluir e fazer merge",
         "alvo": "pr",
         "modo": "edicao",
-        "prompt": "Conclua o PR #{numero} ({titulo}). Rode `gh pr checks {numero}` e "
-                  "`gh pr view {numero} --json reviewDecision,mergeable,mergeStateStatus`. Se algum check falhou "
-                  "ou está pendente, se a revisão pede mudanças ou se há conflito, não faça merge: explique em até "
-                  "3 linhas. Se estiver tudo pronto, faça squash merge com `gh pr merge {numero} --squash "
-                  "--delete-branch` usando o título do PR como assunto e responda só com o resultado.",
+        "prompt": "Confira o PR #{numero} em {repositorio} com gh pr view {numero} --repo {repositorio} "
+                  "--json headRefOid,baseRefOid,reviewDecision,mergeStateStatus,isDraft. "
+                  "Pare se o head não for {sha}, a base não for {base}, faltar APPROVED ou CLEAN, for rascunho "
+                  "ou gh pr checks {numero} --repo {repositorio} não confirmar sucesso. "
+                  "Somente se tudo estiver confirmado, execute gh pr merge {numero} --repo {repositorio} "
+                  "--squash --match-head-commit {sha}. Não use --admin nem --auto. Resuma o resultado.",
     },
     "issue-analisar": {
         "rotulo": "Analisar issue",
@@ -58,7 +59,7 @@ def montar_prompt(nome, alvo, extra):
     if not tarefa:
         raise ValueError("Tarefa desconhecida")
     texto = tarefa["prompt"]
-    for chave in ("numero", "titulo", "url"):
+    for chave in ("numero", "titulo", "url", "sha", "base", "repositorio"):
         texto = texto.replace("{" + chave + "}", str((alvo or {}).get(chave, "")))
     extra = (extra or "").strip()
     texto = "\n\n".join(p for p in (texto, extra) if p)

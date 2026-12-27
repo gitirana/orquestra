@@ -20,6 +20,18 @@ class TesteProjetos(unittest.TestCase):
             projetos.salvar({"nome": "c", "caminho": tempfile.mkdtemp(), "repositorio": "Dono/Repo-Unico"})
         self.assertEqual(projetos.salvar({**primeiro, "nome": "a2"})["nome"], "a2")
 
+    def test_cadastro_manual_normaliza_origens_e_recusa_endereco_invalido(self):
+        dados = {"nome": "Buffd", "caminho": tempfile.mkdtemp()}
+        for origem in ("git@github.com:gitirana/buffd.git", "https://github.com/gitirana/buffd.git/",
+                       "ssh://git@github.com/gitirana/buffd", "gitirana/buffd"):
+            self.assertEqual(projetos.normalizar(dict(dados, repositorio=origem))["repositorio"], "gitirana/buffd")
+        for origem in ("dono", "dono/..", "github.com/dono/repo", "https://github.com/dono/repo/pull/96"):
+            with self.assertRaises(ValueError):
+                projetos.normalizar(dict(dados, repositorio=origem))
+        with self.assertRaisesRegex(ValueError, "Pasta não encontrada"):
+            projetos.salvar(dict(dados, caminho=os.path.join(dados["caminho"], "ausente")))
+        self.assertEqual(projetos.salvar(dados)["repositorio"], "")
+
     def test_normaliza_os_campos(self):
         projeto = projetos.normalizar({
             "nome": " App ", "caminho": " /x ", "repositorio": "https://github.com/dono/app/",

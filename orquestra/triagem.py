@@ -30,6 +30,10 @@ def _acao_do_pr(pr):
         return _acao("concluir", f"Concluir o rascunho do PR #{numero}")
     if pr.get("checks") == "pendente":
         return _acao("aguardar", f"Aguardar os checks do PR #{numero}")
+    if pr.get("revisao") == "APPROVED" and pr.get("checks") != "ok":
+        return _acao("aguardar", f"Confirmar checks do PR #{numero}")
+    if pr.get("revisao") == "APPROVED" and pr.get("integracao") != "CLEAN":
+        return _acao("revisar", f"Conferir bloqueios de integração do PR #{numero}")
     if pr.get("revisao") == "APPROVED":
         return _acao("mesclar", f"Mesclar o PR #{numero}")
     return _acao("revisar", f"Revisar o PR #{numero}")

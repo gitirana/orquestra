@@ -4,7 +4,7 @@ import threading
 import webbrowser
 from pathlib import Path
 
-from orquestra import armazenamento
+from orquestra import VERSAO, armazenamento
 from orquestra.servidor import Manipulador, Servidor
 
 INSTALACAO = "instalacao.json"
@@ -15,6 +15,7 @@ def principal():
         if hasattr(saida, "reconfigure"):
             saida.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="Orquestrador local de projetos e agentes de IA")
+    parser.add_argument("--versao", action="version", version=f"Orquestra {VERSAO}")
     parser.add_argument("--porta", type=int, default=8765)
     parser.add_argument("--sem-navegador", action="store_true")
     opcoes = parser.parse_args()

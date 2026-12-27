@@ -175,7 +175,17 @@ def _ciclo(acoes, inicio):
     return None
 
 
-def definir_regras(projeto, acao, depende, criterios, aprovacao):
+def _validar_seguinte(rotas, acao, seguinte):
+    if not isinstance(seguinte, list):
+        raise ValueError("A chave 'seguinte' precisa ser uma lista de ações")
+    nomes = list(dict.fromkeys(n for n in seguinte if n))
+    desconhecidas = [str(n) for n in nomes if n not in rotas["acoes"] or n == acao]
+    if desconhecidas:
+        raise ValueError(f"Próxima ação inválida: {', '.join(desconhecidas)}")
+    return nomes
+
+
+def definir_regras(projeto, acao, depende, criterios, aprovacao, seguinte=None):
     rotas = ler(projeto)
     if rotas is None or acao not in rotas["acoes"]:
         raise ValueError("Ação desconhecida")
@@ -190,6 +200,8 @@ def definir_regras(projeto, acao, depende, criterios, aprovacao):
             regras[chave] = valor
         else:
             regras.pop(chave, None)
+    if seguinte is not None:
+        regras["seguinte"] = _validar_seguinte(rotas, acao, seguinte)
     ciclo = _ciclo(rotas["acoes"], acao)
     if ciclo:
         raise ValueError("Dependência circular: " + " → ".join(ciclo))

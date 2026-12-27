@@ -5,6 +5,7 @@ import { estado } from "../nucleo/estado.js";
 import { normalizar, tempoRelativo } from "../nucleo/formato.js";
 import { carregarAba } from "../nucleo/navegacao.js";
 import { abrirDialogo, rodapeDialogo } from "../componentes/dialogo.js";
+import { icone } from "../componentes/icones.js";
 import { htmlReferencia } from "../componentes/referencia.js";
 
 const CEREBRO_VAZIO = { tipos: {}, registros: [] };
@@ -33,21 +34,20 @@ function registrosCerebro() {
 }
 
 function cartaoRegistro(r) {
-  const tipos = cerebroAtual().tipos;
   return `
-    <div class="cartao registro ${r.situacao === "resolvido" ? "resolvido" : ""}">
+    <article class="registro ${r.situacao === "resolvido" ? "resolvido" : ""}">
       <div class="cartao-topo">
-        <div class="cartao-titulo">${esc(r.titulo)}</div>
+        <h3>${esc(r.titulo)}</h3>
         <div class="botoes">
           <button class="mini" data-acao="editar-registro" data-id="${r.id}">Editar</button>
           <button class="mini" data-acao="alternar-registro" data-id="${r.id}">${r.situacao === "aberto" ? "Resolver" : "Reabrir"}</button>
-          <button class="mini perigo" data-acao="remover-registro" data-id="${r.id}" title="Remover">✕</button>
+          <button class="mini perigo" data-acao="remover-registro" data-id="${r.id}">Remover</button>
         </div>
       </div>
-      <div class="selos"><span class="selo tipo-${esc(r.tipo)}">${esc(tipos[r.tipo] || r.tipo)}</span>${r.situacao === "resolvido" ? `<span class="selo ok">resolvido</span>` : ""}<span class="selo">${tempoRelativo(r.atualizado)}</span></div>
+      <p class="meta">${r.situacao === "resolvido" ? "Resolvido, " : ""}${tempoRelativo(r.atualizado)}</p>
       ${r.texto ? `<p class="texto-registro">${esc(r.texto)}</p>` : ""}
       ${r.fontes_resolvidas.length ? `<div class="fontes"><span>Fontes</span>${r.fontes_resolvidas.map(htmlReferencia).join("")}</div>` : ""}
-    </div>`;
+    </article>`;
 }
 
 function listaCerebro() {
@@ -56,7 +56,7 @@ function listaCerebro() {
   return Object.entries(cerebroAtual().tipos)
     .map(([tipo, rotulo]) => {
       const grupo = lista.filter((r) => r.tipo === tipo).sort((a, b) => b.atualizado - a.atualizado);
-      return grupo.length ? `<h2>${esc(rotulo)} <span class="contador">${grupo.length}</span></h2>${grupo.map(cartaoRegistro).join("")}` : "";
+      return grupo.length ? `<h2 class="grupo">${esc(rotulo)} <span>${grupo.length}</span></h2>${grupo.map(cartaoRegistro).join("")}` : "";
     })
     .join("");
 }
@@ -69,14 +69,14 @@ function renderCerebro() {
   $("#conteudo").innerHTML = `
     <div class="barra">
       <div class="botoes">
-        <button class="mini ${f.tipo ? "" : "primario"}" data-acao="filtrar-cerebro" data-tipo="">Todos</button>
-        ${Object.entries(c.tipos).map(([tipo, rotulo]) => `<button class="mini ${f.tipo === tipo ? "primario" : ""}" data-acao="filtrar-cerebro" data-tipo="${tipo}">${esc(rotulo)}${abertos(tipo) ? ` · ${abertos(tipo)}` : ""}</button>`).join("")}
+        <button class="opcao" aria-pressed="${!f.tipo}" data-acao="filtrar-cerebro" data-tipo="">Todos</button>
+        ${Object.entries(c.tipos).map(([tipo, rotulo]) => `<button class="opcao" aria-pressed="${f.tipo === tipo}" data-acao="filtrar-cerebro" data-tipo="${tipo}">${esc(rotulo)}${abertos(tipo) ? ` <span>${abertos(tipo)}</span>` : ""}</button>`).join("")}
       </div>
-      <button class="mini primario" data-acao="novo-registro">+ Novo registro</button>
+      <button class="primario" data-acao="novo-registro">${icone("somar", 16)}Novo registro</button>
     </div>
-    <div class="filtros em-linha">
-      <input type="search" data-filtro-cerebro="busca" placeholder="Buscar em títulos, textos e fontes…" value="${esc(f.busca)}">
-      <select data-filtro-cerebro="situacao">${[["aberto", "Abertos"], ["resolvido", "Resolvidos"], ["", "Todos"]].map(([v, r]) => `<option value="${v}" ${v === f.situacao ? "selected" : ""}>${r}</option>`).join("")}</select>
+    <div class="filtros-linha">
+      <input type="search" aria-label="Buscar no cérebro" data-filtro-cerebro="busca" placeholder="Buscar em títulos, textos e fontes" value="${esc(f.busca)}">
+      <select aria-label="Situação" data-filtro-cerebro="situacao">${[["aberto", "Abertos"], ["resolvido", "Resolvidos"], ["", "Todos"]].map(([v, r]) => `<option value="${v}" ${v === f.situacao ? "selected" : ""}>${r}</option>`).join("")}</select>
     </div>
     <div id="lista-cerebro">${listaCerebro()}</div>
     <p class="dica">Ao delegar, marque “Incluir o segundo cérebro” para mandar ao agente as decisões, requisitos, riscos, dúvidas e aprendizados em aberto, priorizando os que citam a issue ou o PR.</p>`;
@@ -117,7 +117,7 @@ export function aoFiltrarCerebro(evento) {
   $("#lista-cerebro").innerHTML = listaCerebro();
 }
 
-export const ABA_CEREBRO = { id: "cerebro", rotulo: "Cérebro", carregar, render: renderCerebro };
+export const ABA_CEREBRO = { id: "cerebro", rotulo: "Cérebro", icone: "cerebro", extra: true, carregar, render: renderCerebro };
 
 export const ACOES_CEREBRO = {
   "novo-registro": () => dialogoRegistro(null),

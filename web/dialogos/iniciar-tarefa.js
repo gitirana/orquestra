@@ -32,7 +32,7 @@ function dialogoIniciarTarefa(numeroAlvo) {
   abrirDialogo(
     `<h3>Iniciar issue #${issue.numero} no fluxo</h3>
     <p>${esc(issue.titulo)}</p>
-    <p class="dica">Roda <code>tarefa</code> do workflow do projeto (${esc(fase.etapas.flatMap((e) => e.executores).join(" → "))})${fase.terminal ? ", numa janela de terminal, porque a sessão é interativa" : ""}.</p>
+    <p class="dica">Roda <code>tarefa</code> do workflow do projeto (${esc(fase.etapas.flatMap((e) => e.executores).join(", depois "))})${fase.terminal ? ", numa janela de terminal, porque a sessão é interativa" : ""}.</p>
     <div class="linha"><label>Tipo<select name="tipo">${TIPOS.map((t) => `<option ${t === sugerido ? "selected" : ""}>${t}</option>`).join("")}</select></label><label>Descrição curta<input name="descricao" value="${esc(descricaoSugerida(issue.titulo))}"></label></div>
     ${rodapeDialogo("Iniciar")}`,
     (form) => rodarAcao("tarefa", [String(issue.numero), form.elements.tipo.value, form.elements.descricao.value], false, false, String(issue.numero)),

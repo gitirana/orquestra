@@ -7,8 +7,10 @@ import { abrirDialogo, rodapeDialogo } from "./dialogo.js";
 
 const ORIGEM = { agente: "escrito pelo agente", automatico: "deduzido do log", editado: "editado por você" };
 
-export function carregarResumos(id) {
-  return api(`/api/projetos/${id}/resumos`).then((r) => (estado.resumos = r));
+export async function carregarResumos(id) {
+  const sessao = estado.sessao;
+  const dados = await api(`/api/projetos/${id}/resumos`);
+  if (id === estado.atual && sessao === estado.sessao) estado.resumos = dados;
 }
 
 export const resumoDaExecucao = (id) => estado.resumos?.resumos.find((r) => r.execucao === id);
@@ -16,7 +18,7 @@ export const resumoDaExecucao = (id) => estado.resumos?.resumos.find((r) => r.ex
 function itensDoCampo(resumo, campo) {
   if (campo !== "aprendizados") return resumo[campo].map((item) => `<li>${esc(item)}</li>`).join("");
   return resumo[campo]
-    .map((item, indice) => `<li>${esc(item)} <button class="mini" data-acao="aprendizado-ao-cerebro" data-execucao="${esc(resumo.execucao)}" data-indice="${indice}" title="Registrar no segundo cérebro">→ Cérebro</button></li>`)
+    .map((item, indice) => `<li>${esc(item)} <button class="mini" data-acao="aprendizado-ao-cerebro" data-execucao="${esc(resumo.execucao)}" data-indice="${indice}" >Guardar no cérebro</button></li>`)
     .join("");
 }
 
@@ -25,8 +27,8 @@ export function cartaoResumo(resumo) {
   return `
     <div class="resumo-execucao">
       <div class="cartao-topo">
-        <strong>Resumo</strong>
-        <div class="botoes"><span class="selo">${esc(ORIGEM[resumo.origem] || resumo.origem)}</span><button class="mini" data-acao="editar-resumo" data-execucao="${esc(resumo.execucao)}">Editar</button></div>
+        <h3>Resumo <span>${esc(ORIGEM[resumo.origem] || resumo.origem)}</span></h3>
+        <div class="botoes"><button class="mini" data-acao="editar-resumo" data-execucao="${esc(resumo.execucao)}">Editar</button></div>
       </div>
       ${campos.map(([campo, rotulo]) => `<div class="campo-resumo"><span>${esc(rotulo)}</span><ul>${itensDoCampo(resumo, campo)}</ul></div>`).join("") || `<div class="dica">Sem conteúdo. Use Editar para registrar o que foi feito.</div>`}
     </div>`;

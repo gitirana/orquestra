@@ -6,7 +6,7 @@ from ..motor.cota import (CATEGORIA_APLICACAO, CATEGORIA_AUTENTICACAO, CATEGORIA
                           diagnosticar, sem_cota)
 from ..motor.entrega import PELO_STDIN, entregar
 from ..motor.interpretador import interpretar
-from . import historico
+from . import diario, historico
 from .cadeia import montar_comando
 from .modelo import ERRO, OK, PULADO, RODANDO, SEM_EXECUTOR, TIPO_AGENTE, FalhaExecucao, SemExecutor
 
@@ -116,6 +116,8 @@ def aguardar_terminal(execucao):
 
 
 def _registrar_resumo(execucao, registro):
+    if execucao.auditoria or execucao.correcao:
+        return
     if execucao.tipo != TIPO_AGENTE and not resumos.extrair_do_agente(execucao.linhas):
         return
     try:
@@ -128,4 +130,7 @@ def finalizar(execucao, status):
     registro = execucao.registro_final(status)
     _registrar_resumo(execucao, registro)
     historico.gravar(registro, execucao.linhas)
-    execucao.encerrar(registro)
+    try:
+        diario.concluir(execucao.id)
+    finally:
+        execucao.encerrar(registro)

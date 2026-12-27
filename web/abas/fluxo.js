@@ -1,21 +1,28 @@
 import { api } from "../nucleo/api.js";
-import { aviso, tentar } from "../nucleo/aviso.js";
-import { $, $$, esc } from "../nucleo/dom.js";
+import { aviso, avisoComDesfazer, tentar } from "../nucleo/aviso.js";
+import { $, $$, esc, trocar } from "../nucleo/dom.js";
 import { estado, faseDoFluxo } from "../nucleo/estado.js";
 import { abrirExecucao, atualizarAbaAtual, carregarEstado, renderLateral, selecionar } from "../nucleo/navegacao.js";
+import { tempoRelativo } from "../nucleo/formato.js";
+import { acaoNaFrase, cadeiaDeVozes, nomeDaAcao, vozDe } from "../nucleo/vozes.js";
+import { ligacoesDoFluxo, seguintesDe } from "../nucleo/ligacoes.js";
+import { icone } from "../componentes/icones.js";
+import { abrirLigacao, arrastando, desenharMapa, enquadrar, montarMapa, mostrarNo, mudarZoom, organizar } from "../componentes/mapa.js";
 import { abrirDialogo, rodapeDialogo } from "../componentes/dialogo.js";
 import { htmlRegras } from "./etapas.js";
 
 const ARGUMENTO_DE_ALVO = /issue|alvo|numero|número/i;
-const LIMITE_TEXTO_ETAPA = 160;
+const STATUS_DO_MOTOR = { ok: "concluiu", pulado: "estava sem cota", falhou: "falhou" };
+const LIMITE_TEXTO_ETAPA = 220;
+const TIPOS_DE_ETAPA = { script: "Script", gate: "Bloqueio", confirmar: "Confirmação", manual: "Sua parte" };
 
 function carregar(id) {
   return api(`/api/projetos/${id}/progresso?alvo=${encodeURIComponent(estado.alvoFluxo)}`).then((p) => (estado.progresso = p));
 }
 
 function rotuloExecutor(executor) {
-  const detalhes = [executor.cli, executor.modelo].filter(Boolean).join(" ");
-  return `${executor.nome}${detalhes && detalhes !== executor.nome ? ` · ${detalhes}` : ""}${executor.interativo ? " · terminal" : ""}`;
+  const voz = vozDe(executor.nome).nome;
+  return `${voz} (${executor.nome})${executor.interativo ? ", no terminal" : ""}`;
 }
 
 function opcoesExecutor(atual) {
@@ -24,88 +31,196 @@ function opcoesExecutor(atual) {
   return lista.map((d) => `<option value="${esc(d.nome)}" ${d.nome === atual ? "selected" : ""}>${esc(rotuloExecutor(d))}</option>`).join("");
 }
 
+function linhaExecutor(executor, posicao, total, dados) {
+  const papel = posicao === 0 ? "Começa" : `${posicao}ª reserva`;
+  return `
+    <li>
+      <span class="papel">${papel}</span>
+      <select data-acao="trocar-executor" aria-label="${papel}" ${dados} data-posicao="${posicao}">${opcoesExecutor(executor)}</select>
+      ${posicao > 0 ? `<button type="button" class="so-icone" aria-label="Subir prioridade" title="Subir prioridade" data-acao="subir-executor" ${dados} data-posicao="${posicao}">${icone("subir", 16)}</button>` : ""}
+      ${total > 1 ? `<button type="button" class="so-icone" aria-label="Remover da cadeia" title="Remover da cadeia" data-acao="remover-executor" ${dados} data-posicao="${posicao}">${icone("fechar", 16)}</button>` : ""}
+    </li>`;
+}
+
 function htmlEtapa(fase, etapa) {
   if (etapa.tipo !== "ia") {
-    return `<div class="etapa-outra"><span class="tipo">${esc(etapa.tipo)}</span><span>${esc(etapa.texto.slice(0, LIMITE_TEXTO_ETAPA))}</span></div>`;
+    const codigo = etapa.tipo === "script" || etapa.tipo === "gate";
+    const texto = esc(etapa.texto.slice(0, LIMITE_TEXTO_ETAPA));
+    return `<li class="etapa"><strong>${TIPOS_DE_ETAPA[etapa.tipo] || esc(etapa.tipo)}</strong>${codigo ? `<code>${texto}</code>` : `<p>${texto}</p>`}</li>`;
   }
   const dados = `data-fase="${esc(fase.nome)}" data-indice="${etapa.indice}"`;
-  const cadeia = etapa.executores
-    .map((executor, posicao) => `
-      <span class="executor">
-        <select data-acao="trocar-executor" ${dados} data-posicao="${posicao}">${opcoesExecutor(executor)}</select>
-        ${posicao > 0 ? `<button type="button" title="Subir prioridade" data-acao="subir-executor" ${dados} data-posicao="${posicao}">↑</button>` : ""}
-        ${etapa.executores.length > 1 ? `<button type="button" title="Remover" data-acao="remover-executor" ${dados} data-posicao="${posicao}">✕</button>` : ""}
-      </span>`)
-    .join(`<span class="seta">→</span>`);
-  return `<div class="etapa-ia"><span class="rotulo">IA</span>${cadeia}<button class="mini" title="Adicionar fallback" data-acao="adicionar-executor" ${dados}>+</button></div>`;
+  return `
+    <li class="etapa etapa-ia"><strong>Agente</strong>
+      <ol class="cadeia">${etapa.executores.map((e, i) => linhaExecutor(e, i, etapa.executores.length, dados)).join("")}</ol>
+      <button type="button" class="discreto" data-acao="adicionar-executor" ${dados}>${icone("somar", 16)}Adicionar reserva</button>
+    </li>`;
 }
 
 function semWorkflow() {
   const outros = estado.projetos.filter((p) => p.id !== estado.atual && p.rotas);
   const copiar = outros.length
-    ? `<div class="botoes centro"><select id="origem-workflow" class="compacto">${outros.map((p) => `<option value="${p.id}">${esc(p.nome)}</option>`).join("")}</select><button class="primario" data-acao="importar-workflow">Copiar workflow</button></div>`
-    : "";
+    ? `<div class="botoes centro"><select id="origem-workflow" class="compacto" aria-label="Projeto de origem">${outros.map((p) => `<option value="${p.id}">${esc(p.nome)}</option>`).join("")}</select><button class="primario" data-acao="importar-workflow">Copiar fluxo</button></div>`
+    : `<button data-acao="editar-projeto">Editar projeto</button>`;
   return `
-    <div class="vazio">
-      <h3>Este projeto ainda não tem um workflow (rotas.json)</h3>
-      <p>Informe o caminho do rotas.json em Editar ou copie o workflow de outro projeto. Arquivos que já existem não são sobrescritos.</p><br>
+    <div class="vazio vazio-inicial">
+      <h2>Este projeto ainda não tem um fluxo</h2>
+      <p>Informe o caminho do <code>rotas.json</code> em Editar projeto ou copie o fluxo de outro projeto. Nenhum arquivo existente é sobrescrito.</p>
       ${copiar}
     </div>`;
 }
 
 function ultimaExecucao(ultima) {
-  if (!ultima) return "ainda não rodou";
-  return `último: ${esc(ultima.executor)} · ${esc(ultima.status)} · ${esc((ultima.quando || "").replace("T", " "))}`;
+  if (!ultima) return "Ainda não rodou";
+  const instante = Date.parse(ultima.quando) / 1000;
+  return `${esc(vozDe(String(ultima.executor)).nome)}, ${STATUS_DO_MOTOR[ultima.status] || esc(ultima.status)}${instante ? `, ${tempoRelativo(instante)}` : ""}`;
 }
 
 function botoesRodar(fase) {
   const progresso = estado.progresso[fase.nome];
   const argumentos = fase.argumentos
-    .map((a, i) => `<input placeholder="${esc(a)}" data-argumento="${esc(fase.nome)}" value="${i === 0 && ARGUMENTO_DE_ALVO.test(a) ? esc(estado.alvoFluxo) : ""}">`)
+    .map((a, i) => `<label>${esc(a)}<input data-argumento="${esc(fase.nome)}" value="${i === 0 && ARGUMENTO_DE_ALVO.test(a) ? esc(estado.alvoFluxo) : ""}"></label>`)
     .join("");
-  const bloqueado = progresso?.status === "bloqueada" ? "bloqueado" : "";
-  const dica = progresso?.pendentes.length ? `title="Depende de ${esc(progresso.pendentes.join(", "))}"` : "";
+  const pendentes = progresso?.pendentes?.length ? `<p class="dica">Depende de ${esc(progresso.pendentes.join(", "))}.</p>` : "";
   return `
-    <div class="rodar">
-      ${argumentos}
-      <button class="mini" data-acao="rodar-acao" data-fase="${esc(fase.nome)}" data-simular="1">Simular</button>
-      <button class="mini primario ${bloqueado}" data-acao="rodar-acao" data-fase="${esc(fase.nome)}" ${dica}>${fase.terminal ? "Abrir no terminal" : "Rodar"}</button>
+    <h3>Rodar</h3>
+    ${argumentos ? `<div class="argumentos">${argumentos}</div>` : ""}${pendentes}
+    <div class="botoes acoes">
+      <button class="primario" data-acao="rodar-acao" data-fase="${esc(fase.nome)}">${fase.terminal ? "Abrir no terminal" : "Rodar agora"}</button>
+      <button data-acao="rodar-acao" data-fase="${esc(fase.nome)}" data-simular="1">Simular sem gastar cota</button>
     </div>`;
 }
 
-function cartaoFase(fase) {
+function resumoDaFase(fase) {
+  if (fase.encadeia.length) return fase.encadeia.map((n) => acaoNaFrase(n)).join(", depois ");
+  const etapa = fase.etapas.find((e) => e.tipo === "ia");
+  return etapa ? cadeiaDeVozes(etapa.executores).join(", depois ") : "Motor local, sem gastar cota";
+}
+
+function linhaFase(fase) {
+  const aberta = fase.nome === estado.faseAberta;
   return `
-    <article class="fase-cartao">
-      <div><h3>${esc(fase.nome)}</h3><p>${esc(fase.descricao)}</p><div class="ultima">${ultimaExecucao(fase.ultima)}</div>${htmlRegras(fase)}</div>
-      <div class="etapas">
-        ${fase.etapas.map((e) => htmlEtapa(fase, e)).join("")}
-        ${fase.encadeia.length ? `<div class="etapa-outra"><span class="tipo">encadeia</span><span>${fase.encadeia.map(esc).join(" → ")}</span></div>` : ""}
-      </div>
-      ${botoesRodar(fase)}
-    </article>`;
+    <button class="item item-fase ${aberta ? "aberta" : ""}" data-acao="abrir-fase" data-fase="${esc(fase.nome)}" data-foco="fase-${esc(fase.nome)}" ${aberta ? 'aria-current="true"' : ""}>
+      <span class="item-corpo"><strong>${esc(nomeDaAcao(fase.nome))}</strong><span>${esc(resumoDaFase(fase))}</span></span>
+      <span class="item-lado"><code>${esc(fase.nome)}</code></span>
+    </button>`;
+}
+
+function detalheFase(fase) {
+  return `
+    <div class="detalhe-topo"><span class="situacao">${ultimaExecucao(fase.ultima)}</span><button class="so-icone fechar-detalhe" data-acao="fechar-detalhe" aria-label="Fechar detalhe">${icone("fechar")}</button></div>
+    <h2>${esc(nomeDaAcao(fase.nome))}</h2>
+    <p class="explicacao">${esc(fase.descricao)}</p>
+    ${botoesRodar(fase)}
+    <h3>Etapas</h3>
+    ${fase.encadeia.length ? `<p class="explicacao">Roda em sequência: ${fase.encadeia.map((n) => `<code>${esc(n)}</code>`).join(", ")}.</p>` : `<ol class="etapas">${fase.etapas.map((e) => htmlEtapa(fase, e)).join("")}</ol>`}
+    ${htmlRegras(fase)}`;
+}
+
+const CHAVE_VISAO = "orquestra.fluxo";
+const TELA_ESTREITA = "(max-width: 760px)";
+
+function lerVisao() {
+  try {
+    return localStorage.getItem(CHAVE_VISAO) || (matchMedia(TELA_ESTREITA).matches ? "lista" : "mapa");
+  } catch {
+    return "mapa";
+  }
+}
+
+let visao = null;
+
+function htmlFerramentas() {
+  const opcao = (id, nome, rotulo) => `<button type="button" class="opcao" data-acao="visao-fluxo" data-visao="${id}" aria-pressed="${visao === id}">${icone(nome, 16)}${rotulo}</button>`;
+  return `
+    <div class="fluxo-ferramentas">
+      <div class="botoes">${opcao("mapa", "fluxo", "Mapa")}${opcao("lista", "lista", "Lista")}</div>
+      <div class="botoes acompanhar"><label class="busca">${icone("issues", 16)}<input id="alvo-fluxo" aria-label="Issue acompanhada" placeholder="Acompanhar a issue nº" value="${esc(estado.alvoFluxo)}"></label><button data-acao="acompanhar-alvo">Acompanhar</button></div>
+      ${visao === "mapa" ? `<button type="button" class="organizar" data-acao="mapa-organizar">Organizar cards</button>` : ""}
+    </div>`;
+}
+
+const ACOES_DO_MAPA = {
+  reordenar: (dados, destino) => tentar(reordenarExecutor)(dados, destino),
+  ligar: (de, para) => tentar(criarLigacao)(de, para),
+  limpar: () => {
+    estado.detalheAberto = false;
+    abrirLigacao(null);
+    renderFluxo();
+  },
+};
+
+function montarVisao() {
+  $("#conteudo").innerHTML = visao === "mapa"
+    ? `${htmlFerramentas()}<div class="fluxo-mapa"><div id="area-mapa"></div><section class="detalhe" id="detalhe" aria-label="Detalhe da ação"></section></div>`
+    : `${htmlFerramentas()}<div class="duas-colunas largas"><section class="lista" aria-label="Ações do fluxo"><div id="lista-fases"></div></section><section class="detalhe" id="detalhe" aria-label="Detalhe da ação"></section></div>`;
+  if (visao === "mapa") montarMapa($("#area-mapa"), ACOES_DO_MAPA);
 }
 
 export function renderFluxo() {
+  if (arrastando()) return;
   const f = estado.fluxo;
   if (!f || !f.existe) {
     $("#conteudo").innerHTML = semWorkflow();
     return;
   }
-  const temRegras = f.fases.some((fase) => fase.depende.length || fase.criterios.length || fase.aprovacao);
-  $("#conteudo").innerHTML = `
-    <div class="barra"><span>A ordem da cadeia é a ordem de tentativa; o próximo só roda quando o anterior fica sem cota. As mudanças vão direto para o rotas.json e valem também para o <code>ia</code> no terminal.</span><button class="mini" data-acao="atualizar">Recarregar</button></div>
-    <div class="alvo-fluxo">
-      <label>Acompanhar etapas de<input id="alvo-fluxo" placeholder="nº da issue ou outro alvo" value="${esc(estado.alvoFluxo)}"></label>
-      <button class="mini" data-acao="acompanhar-alvo">Ver</button>
-      <span class="dica">${temRegras ? "Dependências, critérios e aprovações são guardados por alvo. Etapas sem argumento valem para o projeto todo." : "Use “Regras” numa etapa para definir dependências, critérios de conclusão e aprovação."}</span>
-    </div>
-    ${f.fases.map(cartaoFase).join("")}`;
+  visao ??= lerVisao();
+  if (!faseDoFluxo(estado.faseAberta)) estado.faseAberta = f.fases[0]?.nome;
+  if (!$(visao === "mapa" ? "#mapa" : "#lista-fases")) montarVisao();
+  const fase = faseDoFluxo(estado.faseAberta);
+  const detalhe = $("#detalhe");
+  detalhe.classList.toggle("aberto", Boolean(fase) && estado.detalheAberto);
+  if (visao === "mapa") desenharMapa();
+  else trocar($("#lista-fases"), f.fases.map(linhaFase).join(""));
+  if (fase) trocar(detalhe, detalheFase(fase));
+}
+
+async function gravarRegras(acao, mudancas) {
+  const { depende, criterios, aprovacao } = faseDoFluxo(acao);
+  estado.fluxo = await api(`/api/projetos/${estado.atual}/fluxo/regras`, { metodo: "PUT", corpo: { acao, depende, criterios, aprovacao, ...mudancas } });
+}
+
+async function definirLigacao(de, para, { sugere, exige }) {
+  const { depende } = faseDoFluxo(para);
+  const seguintes = seguintesDe(de);
+  if (exige !== undefined && exige !== depende.includes(de)) await gravarRegras(para, { depende: exige ? [...depende, de] : depende.filter((n) => n !== de) });
+  if (sugere !== undefined && sugere !== seguintes.includes(para)) await gravarRegras(de, { seguinte: sugere ? [...seguintes, para] : seguintes.filter((n) => n !== para) });
+  estado.progresso = await api(`/api/projetos/${estado.atual}/progresso?alvo=${encodeURIComponent(estado.alvoFluxo)}`);
+}
+
+async function criarLigacao(de, para) {
+  const existe = ligacoesDoFluxo().some((l) => l.de === de && l.para === para);
+  if (!existe) await definirLigacao(de, para, { sugere: true });
+  abrirLigacao(de, para);
+  renderFluxo();
+}
+
+async function reordenarExecutor(dados, destino) {
+  const cadeia = cadeiaDe(dados);
+  const [movido] = cadeia.splice(Number(dados.posicao), 1);
+  cadeia.splice(destino, 0, movido);
+  await salvarCadeia(dados.fase, dados.indice, cadeia);
+  $(`[data-foco="${CSS.escape(`ordem-${dados.fase}-${dados.indice}-${destino}`)}"]`)?.focus({ preventScroll: true });
+}
+
+export function aoMudarLigacao(evento) {
+  const caixa = evento.target.closest("[data-ligacao]");
+  if (!caixa) return;
+  const { de, para, ligacao } = caixa.dataset;
+  tentar(async () => {
+    try {
+      await definirLigacao(de, para, { [ligacao]: caixa.checked });
+    } catch (erro) {
+      caixa.checked = !caixa.checked;
+      throw erro;
+    }
+    renderFluxo();
+  })();
 }
 
 async function salvarCadeia(fase, indice, executores) {
   estado.fluxo = await api(`/api/projetos/${estado.atual}/fluxo`, { metodo: "PUT", corpo: { acao: fase, indice: Number(indice), executores } });
   renderFluxo();
-  aviso(`${fase}: ${executores.join(" → ")}`);
+  aviso(`${nomeDaAcao(fase)}: ${cadeiaDeVozes(executores).join(", depois ")}`);
 }
 
 function cadeiaDe(dados) {
@@ -146,9 +261,45 @@ export function aoTrocarExecutor(evento) {
   tentar(salvarCadeia)(campo.dataset.fase, campo.dataset.indice, cadeia);
 }
 
-export const ABA_FLUXO = { id: "fluxo", rotulo: "Fluxo", carregar, render: renderFluxo };
+export const ABA_FLUXO = { id: "fluxo", rotulo: "Fluxo", icone: "fluxo", carregar, render: renderFluxo };
 
 export const ACOES_FLUXO = {
+  "visao-fluxo": (d) => {
+    visao = d.visao;
+    estado.detalheAberto = false;
+    try {
+      localStorage.setItem(CHAVE_VISAO, visao);
+    } finally {
+      montarVisao();
+      renderFluxo();
+    }
+  },
+  "mapa-zoom": (d) => mudarZoom(Number(d.fator)),
+  "mapa-enquadrar": () => enquadrar(),
+  "mapa-organizar": () => avisoComDesfazer("Cards organizados.", organizar()),
+  "abrir-ligacao": (d) => abrirLigacao(d.de, d.para),
+  "fechar-ligacao": () => abrirLigacao(null),
+  "priorizar-ligacao": async (d) => {
+    await gravarRegras(d.de, { seguinte: [d.para, ...seguintesDe(d.de).filter((n) => n !== d.para)] });
+    renderFluxo();
+    aviso(`${nomeDaAcao(d.para)} será a primeira sugestão`);
+  },
+  "remover-ligacao": async (d) => {
+    const { sugere, exige } = ligacoesDoFluxo().find((l) => l.de === d.de && l.para === d.para);
+    await definirLigacao(d.de, d.para, { sugere: false, exige: false });
+    abrirLigacao(null);
+    renderFluxo();
+    avisoComDesfazer("Ligação removida.", tentar(async () => {
+      await definirLigacao(d.de, d.para, { sugere, exige });
+      renderFluxo();
+    }));
+  },
+  "abrir-fase": (d) => {
+    estado.faseAberta = d.fase;
+    estado.detalheAberto = true;
+    renderFluxo();
+    if (visao === "mapa") mostrarNo(d.fase);
+  },
   "rodar-acao": (d) => rodarAcao(d.fase, $$(`[data-argumento="${CSS.escape(d.fase)}"]`).map((i) => i.value), Boolean(d.simular)),
   "subir-executor": (d) => {
     const cadeia = cadeiaDe(d);

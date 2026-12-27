@@ -1,3 +1,4 @@
+from . import VERSAO
 import json
 import mimetypes
 import os
@@ -119,7 +120,7 @@ class Manipulador(BaseHTTPRequestHandler):
 
     def _estatico(self, caminho):
         if caminho in PAGINAS_INICIAIS:
-            html = (WEB / "index.html").read_text(encoding="utf-8").replace(MARCADOR_TOKEN, TOKEN)
+            html = (WEB / "index.html").read_text(encoding="utf-8").replace(MARCADOR_TOKEN, TOKEN).replace("__VERSAO__", VERSAO)
             return self._enviar(200, html.encode("utf-8"), "text/html; charset=utf-8")
         arquivo = (WEB / caminho.removeprefix(PREFIXO_ESTATICO)).resolve()
         if WEB not in arquivo.parents or not arquivo.is_file():

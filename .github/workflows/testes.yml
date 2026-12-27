@@ -31,3 +31,26 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m unittest discover tests -v
+
+  painel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - run: node --max-old-space-size=64 tests/central.mjs
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python tests/navegador.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: telas-piloto
+          path: |
+            inicio.png
+            uso.png
+            movel.png
+          retention-days: 7
