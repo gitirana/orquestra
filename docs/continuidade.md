@@ -1,6 +1,6 @@
 # Orquestra · continuidade entre agentes e entrega por versão
 
-Direção de produto · 27/12/2026 · proposta para desenvolvimento. O comportamento disponível na branch principal está no [README](../README.md). O [fluxo de desenvolvimento do próprio Orquestra](workflow-ia.md) tem escopo distinto das rotas de um projeto cadastrado.
+Direção de produto · 27/12/2026. Papéis, merge automático e marcos estão fechados em [arquitetura.md](arquitetura.md), que prevalece em caso de diferença. O comportamento disponível na branch principal está no [README](../README.md). O [fluxo de desenvolvimento do próprio Orquestra](workflow-ia.md) tem escopo distinto das rotas de um projeto cadastrado.
 
 ## Para que serve
 
@@ -45,7 +45,7 @@ O [PR 28](https://github.com/gitirana/orquestra/pull/28) estava aberto durante o
 
 - Preferir scripts locais para tarefas determinísticas. Para implementação, a cadeia pode começar por Claude Code ou Codex CLI conforme configuração e disponibilidade. Preservar o executor atual quando apto. O último consumo medido não informa, sozinho, a cota disponível.
 - Limite confirmado da CLI permite alternar entre as assinaturas autorizadas. Confirmar que o processo anterior encerrou, inspecionar alterações rastreadas, arquivos novos, índice e PR antes de continuar. Registrar todos os autores, inclusive quem iniciou trabalho parcial.
-- Se ambas as cotas acabarem, persistir a espera até a janela informada ou aplicar intervalo crescente com teto e limite de tentativas. Respeitar pausa, cancelamento e orçamento. A retomada depende de um coordenador ativo. Nenhuma migração automática para API paga.
+- Se ambas as cotas acabarem, persistir a espera até a janela informada ou aplicar intervalo crescente com teto e limite de tentativas. Respeitar pausa, cancelamento e orçamento. A retomada depende do Orquestra aberto, sem serviço em segundo plano na primeira versão. Nenhuma migração automática para API paga.
 - Um 429 do sistema testado, falha de build, credencial vencida ou binário ausente exige diagnóstico próprio. Se não houver revisor elegível, aguardar. A indisponibilidade de um revisor não libera a integração.
 - Ao reiniciar, validar a reserva e o processo, comparar o diretório e consultar o GitHub. Em caso de timeout após criar um PR ou pedir merge, buscar o efeito já ocorrido antes de repetir. Autoria incerta ou árvore divergente exige intervenção.
 

@@ -35,7 +35,7 @@ python scripts/ia/fluxo.py uso
 
 - Fallback: o executor seguinte só entra quando a saída tem sinal de cota (`quota`, `rate limit`, `429`...). Outro erro para a cadeia.
 - Registro: `.ai/logs/fluxo.jsonl` (ação, executor, status, segundos). Saídas em `.ai/texto/` e `.ai/revisao/`. A pasta `.ai/` fica fora do git.
-- O Antigravity roda sem pedir permissão; o `GEMINI.md` proíbe editar arquivos, e o Opus confere o `git status` depois.
+- Como redator, o Antigravity roda sem pedir permissão; o `GEMINI.md` proíbe editar arquivos, e o Opus confere o `git status` depois. Como coordenador, segue [antigravity.md](antigravity.md).
 
 ## Arquivos
 
