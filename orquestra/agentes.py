@@ -5,6 +5,7 @@ ARQUIVO = "agentes.json"
 CAMPOS_OBRIGATORIOS = ("comando_edicao", "comando_leitura", "modelos")
 MODOS_DE_PROMPT = (PELO_STDIN, PELO_ARGUMENTO)
 SINAL_AGY_ANTIGO = "--input-format"
+SINAL_CODEX_ANTIGO = "--full-auto"
 CAMPOS_DO_COMANDO_AGY = ("comando_edicao", "comando_leitura", "prompt")
 
 FERRAMENTAS_EDICAO = ("Read Edit Write Grep Glob Bash(git *) Bash(gh *) Bash(bash scripts/*) "
@@ -26,7 +27,7 @@ AGENTES_PADRAO = {
     },
     "codex": {
         "rotulo": "Codex CLI",
-        "comando_edicao": ["codex", "exec", "{modelo}", "--full-auto", "-"],
+        "comando_edicao": ["codex", "exec", "{modelo}", "--sandbox", "workspace-write", "-"],
         "comando_leitura": ["codex", "exec", "{modelo}", "--sandbox", "read-only", "-"],
         "args_modelo": ["-m", "{modelo}"],
         "modelos": ["padrão"],
@@ -47,7 +48,8 @@ AGENTES_PADRAO = {
 
 
 def listar():
-    return _atualizar_agy(armazenamento.ler_json(ARQUIVO, AGENTES_PADRAO))
+    dados = armazenamento.ler_json(ARQUIVO, AGENTES_PADRAO)
+    return _atualizar_codex(_atualizar_agy(dados))
 
 
 def _atualizar_agy(dados):
@@ -55,6 +57,13 @@ def _atualizar_agy(dados):
     if isinstance(agy, dict) and SINAL_AGY_ANTIGO in agy.get("comando_edicao", []):
         padrao = AGENTES_PADRAO["agy"]
         dados["agy"] = {**agy, **{campo: padrao[campo] for campo in CAMPOS_DO_COMANDO_AGY}}
+    return dados
+
+
+def _atualizar_codex(dados):
+    codex = dados.get("codex")
+    if isinstance(codex, dict) and SINAL_CODEX_ANTIGO in codex.get("comando_edicao", []):
+        dados["codex"] = {**codex, "comando_edicao": AGENTES_PADRAO["codex"]["comando_edicao"]}
     return dados
 
 

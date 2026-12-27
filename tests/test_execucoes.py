@@ -243,7 +243,8 @@ class TesteMontagem(unittest.TestCase):
         agente = agentes.AGENTES_PADRAO["codex"]
         self.assertEqual(execucoes.montar_comando(agente, "gpt-5", "leitura"),
                          ["codex", "exec", "-m", "gpt-5", "--sandbox", "read-only", "-"])
-        self.assertEqual(execucoes.montar_comando(agente, "padrão", "edicao"), ["codex", "exec", "--full-auto", "-"])
+        self.assertEqual(execucoes.montar_comando(agente, "padrão", "edicao"),
+                         ["codex", "exec", "--sandbox", "workspace-write", "-"])
 
     def test_sinais_de_cota(self):
         self.assertTrue(executor.sem_cota("HTTP 429 Too Many Requests"))

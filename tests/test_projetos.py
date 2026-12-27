@@ -75,6 +75,15 @@ class TesteAgentes(unittest.TestCase):
         self.assertEqual((agy["rotulo"], agy["fallback"]), ("Meu agy", ["claude:sonnet"]))
         agentes.restaurar()
 
+    def test_codex_salvo_com_full_auto_ganha_o_sandbox(self):
+        antigo = {"rotulo": "Meu codex", "comando_edicao": ["codex", "exec", "{modelo}", "--full-auto", "-"],
+                  "comando_leitura": ["codex", "exec", "-"], "modelos": ["padrão"], "fallback": ["agy"]}
+        agentes.salvar({"codex": antigo})
+        codex = agentes.listar()["codex"]
+        self.assertEqual(codex["comando_edicao"], agentes.AGENTES_PADRAO["codex"]["comando_edicao"])
+        self.assertEqual((codex["rotulo"], codex["fallback"]), ("Meu codex", ["agy"]))
+        agentes.restaurar()
+
 class TesteArmazenamento(unittest.TestCase):
     def test_pasta_segue_a_variavel_de_ambiente(self):
         outra = tempfile.mkdtemp()
