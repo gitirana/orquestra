@@ -1,6 +1,7 @@
 import time
 
 from . import executores
+from .cota import CATEGORIA_COTA
 from . import prompt as prompts
 from .console import Console
 from .erros import Cancelada, Parada, SemCota
@@ -101,12 +102,13 @@ class Motor:
                                              self.console)
             except SemCota as motivo:
                 self.escrever(f"\n⚠ {motivo}. Passando para o próximo executor.")
-                self._tentativa(nome, executor, PULADO, motivo=str(motivo))
+                self._tentativa(nome, executor, PULADO, categoria=CATEGORIA_COTA, motivo=str(motivo))
                 continue
             except Cancelada:
                 raise
-            except Parada:
-                self._tentativa(nome, executor, FALHOU, segundos=round(time.time() - inicio))
+            except Parada as motivo:
+                self._tentativa(nome, executor, FALHOU, categoria=motivo.categoria, motivo=str(motivo),
+                                segundos=round(time.time() - inicio))
                 raise
             self._tentativa(nome, executor, OK, segundos=round(time.time() - inicio))
             self._gravar_saida(saida, resultado)

@@ -3,7 +3,7 @@ import subprocess
 import sys
 
 from .. import processos
-from .cota import sem_cota
+from .cota import CATEGORIA_APLICACAO, CATEGORIA_AUTENTICACAO, CATEGORIA_COTA, CATEGORIA_INSTALACAO, diagnosticar
 from .entrega import PELO_ARGUMENTO, PELO_STDIN, entregar
 from .erros import Cancelada, Parada, SemCota
 from .interpretador import interpretar
@@ -50,7 +50,7 @@ def acompanhar(processo, console, ler_linha):
 
 def rodar(nome, definicao, prompt, raiz, console):
     if not instalado(definicao["comando"]):
-        raise SemCota(f"{definicao['comando'][0]} não está instalado")
+        raise Parada(f"{definicao['comando'][0]} não está instalado", categoria=CATEGORIA_INSTALACAO)
     if definicao.get("interativo"):
         return _rodar_interativo(nome, definicao, prompt, raiz)
     modo = PELO_STDIN if definicao.get("stdin", True) else PELO_ARGUMENTO
@@ -81,11 +81,17 @@ def _acompanhar_ia(nome, definicao, comando, entrada, raiz, console):
         raise Cancelada("Execução cancelada")
     texto = "".join(brutas)
     falhou = codigo != 0 or leitura_final["erro"]
-    if falhou and sem_cota(texto):
-        raise SemCota(f"{nome} sem cota")
     if falhou:
-        raise Parada(f"{nome} terminou com código {codigo}; corrija e rode de novo")
+        _levantar_falha(nome, codigo, diagnosticar(texto))
     return texto if leitura_final["resultado"] is None else leitura_final["resultado"]
+
+
+def _levantar_falha(nome, codigo, categoria):
+    if categoria == CATEGORIA_COTA:
+        raise SemCota(f"{nome} sem cota")
+    if categoria == CATEGORIA_AUTENTICACAO:
+        raise Parada(f"{nome} sem autenticação; entre na CLI e rode de novo", categoria=categoria)
+    raise Parada(f"{nome} terminou com código {codigo}; corrija e rode de novo", categoria=CATEGORIA_APLICACAO)
 
 
 def _enviar(processo, prompt):

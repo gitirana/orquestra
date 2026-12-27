@@ -10,7 +10,7 @@ from apoio import agente_falso, esperar, esperar_linha
 
 from orquestra import agentes, cerebro, execucoes, processos, projetos
 from orquestra.execucoes import estatisticas, executor, modelo
-from orquestra.motor import interpretador
+from orquestra.motor import cota, interpretador
 
 LE_PROMPT = "import sys; sys.stdin.read(); "
 
@@ -25,6 +25,9 @@ class TesteCadeiaDeAgentes(unittest.TestCase):
             "cota": agente_falso(LE_PROMPT + "print('Error: usage limit reached'); sys.exit(1)"),
             "eco": agente_falso("import sys; print('recebi', len(sys.stdin.read()))"),
             "quebra": agente_falso(LE_PROMPT + "print('erro de verdade'); sys.exit(2)"),
+            "login": agente_falso(LE_PROMPT + "print('Error: not logged in'); sys.exit(1)"),
+            "http429": agente_falso(LE_PROMPT + "print('HTTP 429 Too Many Requests'); sys.exit(1)"),
+            "esgotada": agente_falso(LE_PROMPT + "print('RESOURCE_EXHAUSTED'); sys.exit(1)"),
             "lento": agente_falso(LE_PROMPT + "import time; print('começou', flush=True); time.sleep(30)"),
         })
         self.projeto = projetos.salvar({"nome": "x", "caminho": tempfile.mkdtemp()})
@@ -44,12 +47,28 @@ class TesteCadeiaDeAgentes(unittest.TestCase):
         self.assertEqual(final["status"], "erro")
         self.assertEqual(len(final["tentativas"]), 1)
 
-    def test_executavel_ausente_e_pulado(self):
+    def test_executavel_ausente_nao_troca_de_agente(self):
         agentes.salvar({"sumido": agente_falso("") | {"comando_edicao": ["nao-existe-123"]},
                                       "eco": agente_falso("import sys; print(sys.stdin.read())")})
         final = concluir(self.iniciar("sumido", "eco", prompt="oi"))
-        self.assertEqual(final["status"], "ok")
-        self.assertEqual(final["tentativas"][0]["status"], "pulado")
+        self.assertEqual(final["status"], "erro")
+        self.assertEqual([(t["status"], t["categoria"]) for t in final["tentativas"]], [("erro", "instalacao")])
+
+    def test_autenticacao_nao_troca_de_agente(self):
+        final = concluir(self.iniciar("login", "eco"))
+        self.assertEqual(final["status"], "erro")
+        self.assertEqual([(t["status"], t["categoria"]) for t in final["tentativas"]], [("erro", "autenticacao")])
+
+    def test_http_429_da_aplicacao_nao_troca_de_agente(self):
+        final = concluir(self.iniciar("http429", "eco"))
+        self.assertEqual(final["status"], "erro")
+        self.assertEqual([(t["status"], t["categoria"]) for t in final["tentativas"]], [("erro", "aplicacao")])
+
+    def test_cota_confirmada_troca_de_agente(self):
+        for nome in ("cota", "esgotada"):
+            final = concluir(self.iniciar(nome, "eco"))
+            self.assertEqual(final["status"], "ok")
+            self.assertEqual((final["tentativas"][0]["status"], final["tentativas"][0]["categoria"]), ("pulado", "cota"))
 
     def test_cadeia_toda_sem_cota_termina_sem_executor(self):
         final = concluir(self.iniciar("cota"))
@@ -247,9 +266,20 @@ class TesteMontagem(unittest.TestCase):
                          ["codex", "exec", "--sandbox", "workspace-write", "-"])
 
     def test_sinais_de_cota(self):
-        self.assertTrue(executor.sem_cota("HTTP 429 Too Many Requests"))
-        self.assertTrue(executor.sem_cota("RESOURCE_EXHAUSTED"))
+        for saida in ("usage limit reached", "RESOURCE_EXHAUSTED", "You've hit your limit", "rate_limit_error",
+                      "credit balance is too low", "overloaded_error"):
+            self.assertEqual(cota.diagnosticar(saida), cota.CATEGORIA_COTA, saida)
+        self.assertTrue(executor.sem_cota("exceeded your current quota"))
         self.assertFalse(executor.sem_cota("SyntaxError: invalid syntax"))
+
+    def test_http_429_generico_e_erro_da_aplicacao(self):
+        for saida in ("HTTP 429 Too Many Requests", "status 429", "SyntaxError: invalid syntax"):
+            self.assertEqual(cota.diagnosticar(saida), cota.CATEGORIA_APLICACAO, saida)
+
+    def test_sinais_de_autenticacao(self):
+        for saida in ("not logged in", "Please sign in", "401 Unauthorized", "invalid api key", "invalid_grant",
+                      "token expired", "Please run /login to re-authenticate"):
+            self.assertEqual(cota.diagnosticar(saida), cota.CATEGORIA_AUTENTICACAO, saida)
 
 
 class TesteInterpretador(unittest.TestCase):
