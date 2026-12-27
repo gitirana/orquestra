@@ -79,11 +79,25 @@ Cada passo é um PR pequeno, com testes.
 | 4 | Espera quando todas as cotas acabam | Sem repetição contínua |
 | 5 | Integrador com política por projeto, desligado por padrão | Um único merge no cenário válido e nenhum nos demais |
 
-## 7. Qualidade
+## 7. Projetos com arquivos de arte
+
+Alvo para projetos que produzem modelos 3D ou imagens. O motor já tem os tipos de etapa.
+
+| Passo | Etapa |
+| --- | --- |
+| Geração em ferramenta externa sem CLI | `manual` |
+| Exportação e compressão | `script` |
+| Tamanho, complexidade e licença | `gate` |
+| Código | `ia` |
+| Aceite visual | `confirmar` |
+
+Falta: guardar a evidência visual por tarefa e reservar o arquivo binário para um único escritor, porque não há merge.
+
+## 8. Qualidade
 
 `python -m unittest discover tests`. O CI roda em Linux com Python 3.10 e 3.x e em Windows.
 
-## 8. Em aberto
+## 9. Em aberto
 
 1. Quando ligar o merge automático e em que projetos.
 2. Quem pode revisar quando os dois executores principais foram autores.
