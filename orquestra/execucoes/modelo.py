@@ -18,7 +18,9 @@ class SemExecutor(Exception):
 
 
 class FalhaExecucao(Exception):
-    pass
+    def __init__(self, mensagem="", categoria=None):
+        super().__init__(mensagem)
+        self.categoria = categoria
 
 
 class Execucao:

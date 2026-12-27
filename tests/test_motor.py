@@ -29,6 +29,9 @@ EXECUTORES = {
     "cota": executor_python(LE_PROMPT + "print('Error: usage limit reached'); sys.exit(1)"),
     "quebra": executor_python(LE_PROMPT + "print('erro de verdade'); sys.exit(2)"),
     "eco": executor_python(LE_PROMPT + "print('recebi:' + prompt)"),
+    "login": executor_python(LE_PROMPT + "print('Error: authentication failed'); sys.exit(1)"),
+    "http429": executor_python(LE_PROMPT + "print('HTTP 429 Too Many Requests'); sys.exit(1)"),
+    "esgotada": executor_python(LE_PROMPT + "print('RESOURCE_EXHAUSTED'); sys.exit(1)"),
     "sumido": {"comando": ["nao-existe-123"], "stdin": True},
     "argumento": {"comando": ["python", "-c", "import sys; print('arg:' + sys.argv[-1])"], "stdin": False},
 }
@@ -92,10 +95,28 @@ class TesteEtapaDeIA(unittest.TestCase):
             self.rodar(projeto, "x")
         self.assertEqual([(e["executor"], e["status"]) for e in eventos(projeto)], [("quebra", "falhou")])
 
-    def test_executavel_ausente_e_pulado(self):
-        projeto = criar_projeto({"x": acao_ia(["sumido", "eco"])})
-        self.rodar(projeto, "x")
-        self.assertEqual(eventos(projeto)[0]["status"], "pulado")
+    def _falha_sem_trocar(self, nome):
+        projeto = criar_projeto({"x": acao_ia([nome, "eco"])})
+        with self.assertRaises(Parada):
+            self.rodar(projeto, "x")
+        return [(e["executor"], e["status"], e["categoria"]) for e in eventos(projeto)]
+
+    def test_executavel_ausente_nao_troca_de_executor(self):
+        self.assertEqual(self._falha_sem_trocar("sumido"), [("sumido", "falhou", "instalacao")])
+
+    def test_autenticacao_nao_troca_de_executor(self):
+        self.assertEqual(self._falha_sem_trocar("login"), [("login", "falhou", "autenticacao")])
+
+    def test_http_429_da_aplicacao_nao_troca_de_executor(self):
+        self.assertEqual(self._falha_sem_trocar("http429"), [("http429", "falhou", "aplicacao")])
+
+    def test_cota_confirmada_troca_de_executor(self):
+        for nome in ("cota", "esgotada"):
+            projeto = criar_projeto({"x": acao_ia([nome, "eco"])})
+            self.rodar(projeto, "x")
+            primeira, segunda = eventos(projeto)
+            self.assertEqual((primeira["executor"], primeira["status"], primeira["categoria"]), (nome, "pulado", "cota"))
+            self.assertEqual((segunda["executor"], segunda["status"]), ("eco", "ok"))
 
     def test_cadeia_sem_cota_para_com_aviso(self):
         projeto = criar_projeto({"x": acao_ia(["cota"])})

@@ -2,7 +2,8 @@ import time
 from collections import deque
 
 from .. import agentes, processos, resumos
-from ..motor.cota import sem_cota
+from ..motor.cota import (CATEGORIA_APLICACAO, CATEGORIA_AUTENTICACAO, CATEGORIA_COTA, CATEGORIA_INSTALACAO,
+                          diagnosticar, sem_cota)
 from ..motor.entrega import PELO_STDIN, entregar
 from ..motor.interpretador import interpretar
 from . import historico
@@ -22,7 +23,7 @@ def _enviar_prompt(processo, prompt):
 
 def _executar(execucao, agente, comando, prompt):
     if not processos.existe(comando[0]):
-        raise SemExecutor(f"{comando[0]} não está instalado")
+        raise FalhaExecucao(f"{comando[0]} não está instalado", categoria=CATEGORIA_INSTALACAO)
     with entregar(comando, prompt, execucao.cwd, agente.get("prompt", PELO_STDIN)) as (comando, entrada):
         _acompanhar(execucao, agente, comando, entrada)
 
@@ -43,9 +44,15 @@ def _acompanhar(execucao, agente, comando, entrada):
     if execucao.cancelada:
         return
     if codigo != 0 or execucao.uso.get("erro"):
-        if sem_cota("".join(recentes)):
-            raise SemExecutor(f"{execucao.agente} sem cota")
-        raise FalhaExecucao(f"{execucao.agente} terminou com código {codigo}")
+        _levantar_falha(execucao.agente, codigo, diagnosticar("".join(recentes)))
+
+
+def _levantar_falha(agente, codigo, categoria):
+    if categoria == CATEGORIA_COTA:
+        raise SemExecutor(f"{agente} sem cota")
+    if categoria == CATEGORIA_AUTENTICACAO:
+        raise FalhaExecucao(f"{agente} sem autenticação; entre na CLI e rode de novo", categoria=categoria)
+    raise FalhaExecucao(f"{agente} terminou com código {codigo}", categoria=CATEGORIA_APLICACAO)
 
 
 def _percorrer_cadeia(execucao, cadeia, prompt, modo):
@@ -60,11 +67,11 @@ def _percorrer_cadeia(execucao, cadeia, prompt, modo):
         try:
             _executar(execucao, agente, montar_comando(agente, modelo, modo), prompt)
         except SemExecutor as motivo:
-            execucao.tentar(execucao.agente, PULADO, motivo=str(motivo))
+            execucao.tentar(execucao.agente, PULADO, categoria=CATEGORIA_COTA, motivo=str(motivo))
             execucao.escrever(f"⚠ {motivo}. Passando para o próximo.")
             continue
         except FalhaExecucao as motivo:
-            execucao.tentar(execucao.agente, ERRO)
+            execucao.tentar(execucao.agente, ERRO, categoria=motivo.categoria, motivo=str(motivo))
             execucao.escrever(f"✖ {motivo}")
             return ERRO
         execucao.tentar(execucao.agente, OK, segundos=round(time.time() - inicio))
