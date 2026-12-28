@@ -147,7 +147,7 @@ class TesteFila(unittest.TestCase):
     def test_reconciliar_processo_morto_com_trabalho_bloqueia(self):
         fila.criar("a", "m1", "A1", tarefa_id="a1")
         fila.reservar("a", 999999, "tok", processo_ativo=vivo)
-        fila.atualizar("a1", estado="em_execucao", worktree="/tmp/x")
+        fila.atualizar("a1", estado="em_execucao", worktree="/tmp/x", dono_token="tok")
         [tarefa] = fila.reconciliar("a", processo_ativo=morto)
         self.assertEqual((tarefa["estado"], tarefa["worktree"], tarefa["dono_pid"]), ("bloqueada", "/tmp/x", None))
         self.assertEqual(len(fila.listar()), 1)
@@ -211,8 +211,8 @@ class TesteFila(unittest.TestCase):
             fila.atualizar("a1", estado="reservada", dono_pid=os.getpid(), dono_token="")
         self.assertEqual(fila.obter("a1")["estado"], "pronta")
         fila.reservar("a", os.getpid(), "tok")
-        with self.assertRaises(ValueError):
-            fila.atualizar("a1", dono_pid=0)
+        with self.assertRaises(erros.Conflito):
+            fila.atualizar("a1", dono_pid=0, dono_token="tok")
 
     def test_atualizar_para_fora_de_ativos_limpa_dono(self):
         fila.criar("a", "m1", "A1", tarefa_id="a1")
@@ -226,7 +226,7 @@ class TesteFila(unittest.TestCase):
         with self.assertRaises(erros.Conflito):
             fila.atualizar("a1", dono_token="outro")
         with self.assertRaises(erros.Conflito):
-            fila.atualizar("a1", dono_pid=os.getpid() + 1)
+            fila.atualizar("a1", dono_pid=os.getpid() + 1, dono_token="tok")
         tarefa = fila.atualizar("a1", estado="em_execucao", dono_pid=os.getpid(), dono_token="tok")
         self.assertEqual((tarefa["estado"], tarefa["dono_token"]), ("em_execucao", "tok"))
 
@@ -266,7 +266,7 @@ class TesteFila(unittest.TestCase):
     def test_reservar_explicita_com_dono_morto_e_trabalho_persiste_bloqueio(self):
         fila.criar("a", "m1", "A1", tarefa_id="a1")
         fila.reservar("a", 1, "velho", processo_ativo=vivo)
-        fila.atualizar("a1", worktree="/tmp/x")
+        fila.atualizar("a1", worktree="/tmp/x", dono_token="velho")
         with self.assertRaises(erros.Conflito):
             fila.reservar("a", os.getpid(), "novo", tarefa_id="a1", processo_ativo=morto)
         tarefa = fila.obter("a1")
@@ -333,6 +333,32 @@ class TesteFila(unittest.TestCase):
             with self.assertRaises(erros.Conflito):
                 fila.liberar("a1", dono_token=token)
         self.assertEqual(fila.obter("a1")["estado"], "reservada")
+
+    def test_atualizar_ativo_sem_dono_token_levanta_conflito(self):
+        fila.criar("a", "m1", "A1", tarefa_id="a1")
+        fila.reservar("a", os.getpid(), "tok")
+        for campos in ({"branch": "x"}, {"estado": "em_execucao"}, {"dono_token": "outro", "branch": "x"}):
+            with self.assertRaises(erros.Conflito):
+                fila.atualizar("a1", **campos)
+        self.assertEqual(fila.atualizar("a1", branch="x", dono_token="tok")["branch"], "x")
+
+    def test_liberar_tardio_com_token_antigo_em_tarefa_inativa_levanta_conflito(self):
+        for estado in ("concluida", "bloqueada"):
+            tarefa_id = f"t-{estado}"
+            fila.criar(estado, "m1", "A1", tarefa_id=tarefa_id)
+            fila.reservar(estado, os.getpid(), "tok")
+            fila.liberar(tarefa_id, estado, dono_token="tok")
+            with self.assertRaises(erros.Conflito):
+                fila.liberar(tarefa_id, "pronta", dono_token="tok")
+            self.assertEqual(fila.obter(tarefa_id)["estado"], estado)
+
+    def test_atualizar_rejeita_marco_e_titulo_vazios(self):
+        fila.criar("a", "m1", "A1", tarefa_id="a1")
+        for campo, valor in (("marco", ""), ("titulo", "   "), ("marco", None), ("titulo", 1)):
+            with self.assertRaises(ValueError):
+                fila.atualizar("a1", **{campo: valor})
+        tarefa = fila.atualizar("a1", marco="m2", titulo="Novo")
+        self.assertEqual((tarefa["marco"], tarefa["titulo"]), ("m2", "Novo"))
 
 
 if __name__ == "__main__":

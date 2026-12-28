@@ -71,11 +71,19 @@ def _validar_numericos(valores):
             raise ValueError(mensagem)
 
 
+def _validar_texto(nome, valor):
+    if not isinstance(valor, str) or not valor.strip():
+        raise ValueError(f"{nome} deve ser um texto não vazio.")
+
+
 def _normalizar(campos, permitidos):
     desconhecidos = sorted(set(campos) - set(permitidos))
     if desconhecidos:
         raise ValueError(f"Campos inválidos: {', '.join(desconhecidos)}")
     valores = dict(campos)
+    for nome in ("marco", "titulo"):
+        if nome in valores:
+            _validar_texto(nome, valores[nome])
     if "estado" in valores:
         _validar_estado(valores["estado"])
     if "autores" in valores:
@@ -132,8 +140,7 @@ def _pid_vivo_windows(pid):
 
 def criar(projeto, marco, titulo, tarefa_id=None, **campos):
     for nome, valor in (("projeto", projeto), ("marco", marco), ("titulo", titulo)):
-        if not isinstance(valor, str) or not valor.strip():
-            raise ValueError(f"{nome} deve ser um texto não vazio.")
+        _validar_texto(nome, valor)
     valores = _normalizar(campos, CAMPOS_CRIACAO)
     tarefa_id = tarefa_id or uuid.uuid4().hex
     agora = time.time()
@@ -172,13 +179,8 @@ def _validar_dono(dono_pid, dono_token):
 def _exigir_dono_da_reserva(linha, valores, estado):
     if linha["estado"] not in ATIVOS:
         return
-    if estado in ATIVOS:
-        mudou = (valores.get("dono_pid", linha["dono_pid"]) != linha["dono_pid"]
-                 or valores.get("dono_token", linha["dono_token"]) != linha["dono_token"])
-        invalido = bool({"dono_pid", "dono_token"} & set(valores)) and mudou
-    else:
-        invalido = valores.get("dono_token") != linha["dono_token"]
-    if invalido:
+    if (valores.get("dono_token") != linha["dono_token"]
+            or valores.get("dono_pid", linha["dono_pid"]) != linha["dono_pid"]):
         raise erros.Conflito("Reserva pertence a outro dono.")
 
 
@@ -211,7 +213,7 @@ def liberar(tarefa_id, estado="pronta", motivo="", dono_token=None):
     with _banco() as banco:
         banco.execute("BEGIN IMMEDIATE")
         linha = _buscar(banco, tarefa_id)
-        if linha["estado"] in ATIVOS and dono_token != linha["dono_token"]:
+        if (linha["estado"] in ATIVOS or dono_token is not None) and dono_token != linha["dono_token"]:
             raise erros.Conflito("Reserva pertence a outro dono.")
         _gravar(banco, tarefa_id, {"estado": estado, "motivo": _sanitizar(motivo),
                                    "dono_pid": None, "dono_token": None})
