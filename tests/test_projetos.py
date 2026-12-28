@@ -150,6 +150,19 @@ class TesteSeletorDePasta(unittest.TestCase):
                 mock.patch.object(seletor_pasta.subprocess, "run", return_value=cancelado):
             self.assertEqual(seletor_pasta.escolher("/"), {"caminho": ""})
 
+    def test_cancelamento_no_zenity_com_aviso_benigno_nao_e_erro(self):
+        cancelado = mock.Mock(returncode=1, stdout="", stderr="Gtk-Message: Failed to load module \"x\"\n")
+        with mock.patch.object(seletor_pasta, "_comando", return_value=(["zenity"], None)), \
+                mock.patch.object(seletor_pasta.subprocess, "run", return_value=cancelado):
+            self.assertEqual(seletor_pasta.escolher("/"), {"caminho": ""})
+
+    def test_codigo_diferente_de_1_no_zenity_levanta_value_error(self):
+        falha = mock.Mock(returncode=2, stdout="", stderr="")
+        with mock.patch.object(seletor_pasta, "_comando", return_value=(["zenity"], None)), \
+                mock.patch.object(seletor_pasta.subprocess, "run", return_value=falha):
+            with self.assertRaises(ValueError):
+                seletor_pasta.escolher("/")
+
     def test_erro_no_kdialog_levanta_value_error(self):
         falha = mock.Mock(returncode=1, stdout="", stderr="sem display")
         with mock.patch.object(seletor_pasta, "_comando", return_value=(["kdialog"], None)), \
