@@ -23,7 +23,8 @@ function carregar(id) {
 
 function rotuloExecutor(executor) {
   const voz = vozDe(executor.nome).nome;
-  return `${voz} (${executor.nome})${executor.interativo ? ", no terminal" : ""}`;
+  const origem = executor.terminal && executor.cli ? executor.cli : executor.nome;
+  return `${voz} (${origem})${executor.interativo || executor.terminal ? ", no terminal" : ""}`;
 }
 
 function opcoesExecutor(atual) {
@@ -73,7 +74,9 @@ function semWorkflow() {
 function ultimaExecucao(ultima) {
   if (!ultima) return "Ainda não rodou";
   const instante = Date.parse(ultima.quando) / 1000;
-  return `${esc(vozDe(String(ultima.executor)).nome)}, ${STATUS_DO_MOTOR[ultima.status] || esc(ultima.status)}${instante ? `, ${tempoRelativo(instante)}` : ""}`;
+  const autor = ultima.autor_ia || ultima.executor;
+  const auxiliar = ultima.ultimo_script ? ` · script ${ultima.ultimo_script.status || "ok"}` : "";
+  return `${esc(vozDe(String(autor)).nome)}, ${STATUS_DO_MOTOR[ultima.status] || esc(ultima.status)}${instante ? `, ${tempoRelativo(instante)}` : ""}${auxiliar}`;
 }
 
 function podeAgirPelasRegras(progresso) {
@@ -185,6 +188,7 @@ export function renderFluxo() {
 async function gravarRegras(acao, mudancas) {
   const { depende, criterios, aprovacao } = faseDoFluxo(acao);
   estado.fluxo = await api(`/api/projetos/${estado.atual}/fluxo/regras`, { metodo: "PUT", corpo: { acao, depende, criterios, aprovacao, ...mudancas } });
+  api(`/api/projetos/${estado.atual}/orientacao?alvo=${encodeURIComponent(estado.alvoFluxo)}`).then((o) => { estado.orientacao = o; }).catch(() => {});
 }
 
 async function definirLigacao(de, para, { sugere, exige }) {
@@ -227,6 +231,7 @@ export function aoMudarLigacao(evento) {
 
 async function salvarCadeia(fase, indice, executores) {
   estado.fluxo = await api(`/api/projetos/${estado.atual}/fluxo`, { metodo: "PUT", corpo: { acao: fase, indice: Number(indice), executores } });
+  api(`/api/projetos/${estado.atual}/orientacao?alvo=${encodeURIComponent(estado.alvoFluxo)}`).then((o) => { estado.orientacao = o; }).catch(() => {});
   renderFluxo();
   aviso(`${nomeDaAcao(fase)}: ${cadeiaDeVozes(executores).join(", depois ")}`);
 }

@@ -1,4 +1,4 @@
-from .. import execucoes, progresso, projetos, rotas
+from .. import execucoes, orientacao, progresso, projetos, rotas
 from .roteador import projeto_ou_404
 
 
@@ -10,7 +10,15 @@ def _titulo(acao, argumentos, simular):
 def registrar(roteador):
     @roteador.rota("GET", r"/api/projetos/(\w+)/fluxo")
     def fases(requisicao, identificador):
-        return rotas.fases(projeto_ou_404(identificador))
+        projeto = projeto_ou_404(identificador)
+        dados = rotas.fases(projeto)
+        if requisicao.parametro("resumo") in ("1", "true"):
+            dados["orientacao"] = orientacao.ler_orientacao(projeto, requisicao.parametro("alvo", ""))
+        return dados
+
+    @roteador.rota("GET", r"/api/projetos/(\w+)/orientacao")
+    def ver_orientacao(requisicao, identificador):
+        return orientacao.ler_orientacao(projeto_ou_404(identificador), requisicao.parametro("alvo", ""))
 
     @roteador.rota("PUT", r"/api/projetos/(\w+)/fluxo")
     def definir_executores(requisicao, identificador):
