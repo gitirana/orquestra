@@ -6,6 +6,7 @@ import { iniciarAtualizacaoAutomatica } from "./nucleo/atualizacao.js";
 import { ACOES_NAVEGACAO, aoClicarFora, aoTeclarMenu, carregarEstado, configurarAbas } from "./nucleo/navegacao.js";
 import { ACOES_DIALOGO } from "./componentes/dialogo.js";
 import { ACOES_RESUMO } from "./componentes/resumo.js";
+import { ACOES_PAINEL_AGENTES, iniciarPainelAgentes, renderPainelAgentes } from "./componentes/painel-agentes.js";
 import { ABA_DOCUMENTACAO, ACOES_DOCUMENTACAO, aoFiltrarDocumentacao } from "./abas/documentacao.js";
 import { ABA_CEREBRO, ACOES_CEREBRO, aoFiltrarCerebro } from "./abas/cerebro.js";
 import { ACOES_ETAPAS, aoMarcarCriterio } from "./abas/etapas.js";
@@ -35,6 +36,7 @@ const ACOES = {
   ...ACOES_FLUXO,
   ...ACOES_EXECUCOES,
   ...ACOES_RESUMO,
+  ...ACOES_PAINEL_AGENTES,
   ...ACOES_USO,
   ...ACOES_PROJETO,
   ...ACOES_TEMAS,
@@ -54,6 +56,7 @@ function aoClicar(evento) {
 
 configurarAbas([ABA_PROJETOS, ABA_CENTRAL, ABA_ISSUES, ABA_PRS, ABA_FLUXO, ABA_CEREBRO, ABA_DOCUMENTACAO, ABA_USO]);
 aplicarTema();
+iniciarPainelAgentes();
 
 document.addEventListener("click", aoClicar);
 document.addEventListener("click", aoClicarFora);
@@ -69,5 +72,6 @@ document.addEventListener("change", aoMudarLigacao);
 
 setInterval(tentar(acompanharRodando), INTERVALO_ACOMPANHAMENTO);
 iniciarAtualizacaoAutomatica();
+setInterval(renderPainelAgentes, 2000);
 
 tentar(carregarEstado)();

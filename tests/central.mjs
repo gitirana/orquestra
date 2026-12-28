@@ -544,3 +544,4 @@ assert.doesNotMatch(htmlOrganizar, /<Marco 1>|<Tarefa 1>/);
 assert.ok(contarPrimarios(htmlOrganizar) <= 1);
 
 await import("./controle.mjs");
+await import("./painel.mjs");

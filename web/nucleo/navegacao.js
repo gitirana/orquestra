@@ -7,6 +7,7 @@ import { TEMAS, escolherTema, nomeDoTema } from "./tema.js";
 import { icone } from "../componentes/icones.js";
 import { marcarAtualizacao } from "./atualizacao.js";
 import { abrirDialogo } from "../componentes/dialogo.js";
+import { renderPainelAgentes } from "../componentes/painel-agentes.js";
 
 const CHAVE_LATERAL = "orquestra.lateral";
 export const ATALHOS_ABAS = {
@@ -110,6 +111,7 @@ export function renderLateral() {
       ${htmlRodape("item-menu")}
     </div>`);
   trocar($("#rodape-lateral"), htmlRodape("aba"));
+  renderPainelAgentes();
 }
 
 export function selecionar(id) {
