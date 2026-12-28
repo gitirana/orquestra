@@ -219,6 +219,31 @@ class TesteFila(unittest.TestCase):
         tarefa = fila.atualizar("a1", estado="bloqueada")
         self.assertEqual((tarefa["estado"], tarefa["dono_pid"], tarefa["dono_token"]), ("bloqueada", None, None))
 
+    def test_atualizar_rejeita_troca_de_dono_em_tarefa_ativa(self):
+        fila.criar("a", "m1", "A1", tarefa_id="a1")
+        fila.reservar("a", os.getpid(), "tok")
+        with self.assertRaises(erros.Conflito):
+            fila.atualizar("a1", dono_token="outro")
+        with self.assertRaises(erros.Conflito):
+            fila.atualizar("a1", dono_pid=os.getpid() + 1)
+        tarefa = fila.atualizar("a1", estado="em_execucao", dono_pid=os.getpid(), dono_token="tok")
+        self.assertEqual((tarefa["estado"], tarefa["dono_token"]), ("em_execucao", "tok"))
+
+    def test_atualizar_para_estado_inativo_limpa_dono_mesmo_explicito(self):
+        fila.criar("a", "m1", "A1", tarefa_id="a1")
+        fila.reservar("a", os.getpid(), "tok")
+        tarefa = fila.atualizar("a1", estado="bloqueada", dono_pid=os.getpid(), dono_token="tok")
+        self.assertEqual((tarefa["dono_pid"], tarefa["dono_token"]), (None, None))
+        tarefa = fila.atualizar("a1", dono_pid=os.getpid(), dono_token="tok")
+        self.assertEqual((tarefa["estado"], tarefa["dono_pid"], tarefa["dono_token"]), ("bloqueada", None, None))
+
+    def test_reservar_rejeita_pid_acima_do_limite_e_pid_vivo_falso(self):
+        fila.criar("a", "m1", "A1", tarefa_id="a1")
+        with self.assertRaises(ValueError):
+            fila.reservar("a", 2147483648, "tok")
+        self.assertFalse(fila.pid_vivo(2147483648))
+        self.assertEqual(fila.obter("a1")["estado"], "pronta")
+
     def test_liberar_rejeita_dono_token_divergente(self):
         fila.criar("a", "m1", "A1", tarefa_id="a1")
         fila.reservar("a", os.getpid(), "tok")

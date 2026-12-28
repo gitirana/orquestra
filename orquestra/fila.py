@@ -17,6 +17,7 @@ CAMPOS_CRIACAO = tuple(campo for campo in CAMPOS_EDITAVEIS if campo not in ("mar
 MOTIVO_ENCERRADO = "processo encerrado sem confirmação"
 LIMITE_MOTIVO = 300
 ERROR_ACCESS_DENIED = 5
+MAX_PID = 2147483647
 
 
 @contextmanager
@@ -87,7 +88,7 @@ def pid_vivo(pid):
         return _pid_vivo_windows(pid)
     try:
         os.kill(pid, 0)
-    except ProcessLookupError:
+    except (ProcessLookupError, OverflowError):
         return False
     except PermissionError:
         return True
@@ -138,8 +139,8 @@ def obter(tarefa_id):
 
 
 def _validar_dono(dono_pid, dono_token):
-    if isinstance(dono_pid, bool) or not isinstance(dono_pid, int) or dono_pid <= 0:
-        raise ValueError("dono_pid deve ser um inteiro positivo.")
+    if isinstance(dono_pid, bool) or not isinstance(dono_pid, int) or not 1 <= dono_pid <= MAX_PID:
+        raise ValueError("dono_pid deve ser um inteiro entre 1 e 2147483647.")
     if not isinstance(dono_token, str) or not dono_token:
         raise ValueError("dono_token deve ser um texto não vazio.")
 
@@ -155,12 +156,16 @@ def atualizar(tarefa_id, **campos):
                 if {"estado", "dono_pid", "dono_token"} & set(valores):
                     _validar_dono(valores.get("dono_pid", linha["dono_pid"]),
                                   valores.get("dono_token", linha["dono_token"]))
+                    if linha["estado"] in ATIVOS and (
+                            valores.get("dono_pid", linha["dono_pid"]) != linha["dono_pid"]
+                            or valores.get("dono_token", linha["dono_token"]) != linha["dono_token"]):
+                        raise erros.Conflito("Reserva pertence a outro dono.")
                     if banco.execute("SELECT 1 FROM tarefas_fila WHERE projeto = ? AND id != ? AND estado IN (?, ?)",
                                      (linha["projeto"], tarefa_id, *ATIVOS)).fetchone():
                         raise erros.Conflito("O projeto já tem uma tarefa reservada ou em execução.")
-            elif "estado" in valores:
-                valores.setdefault("dono_pid", None)
-                valores.setdefault("dono_token", None)
+            else:
+                valores["dono_pid"] = None
+                valores["dono_token"] = None
             _gravar(banco, tarefa_id, valores)
         return _tarefa(_buscar(banco, tarefa_id))
 
