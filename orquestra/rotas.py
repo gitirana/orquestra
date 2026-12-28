@@ -9,45 +9,9 @@ from pathlib import Path
 from .motor import Projeto
 
 ARGUMENTO_SEGURO = re.compile(r'^[^&|<>^%"\r\n]*$')
-EXECUTORES_AUXILIARES = {
-    "",
-    "script",
-    "gate",
-    "confirmar",
-    "manual",
-    "local",
-    "motor",
-}
-TERMINAIS = {
-    "ptyxis",
-    "gnome-terminal",
-    "konsole",
-    "kitty",
-    "alacritty",
-    "foot",
-    "wezterm",
-    "xfce4-terminal",
-    "xterm",
-    "wt",
-    "cmd",
-}
 LIMITE_ARQUIVO_LOCAL = 131072
 LIMITE_TEXTO_LOCAL = 400
 LIMITE_LISTA_LOCAL = 200
-CAMPOS_TEXTO_ADAPTADOR = (
-    "entrega",
-    "versao",
-    "etapa",
-    "proximo",
-    "ultimo",
-    "cliente",
-    "troca",
-    "revisao",
-    "sessao",
-    "objeto",
-)
-CAMPOS_LISTA_ADAPTADOR = ("pendencias", "rejeitadas", "padroes", "regras")
-CAMPOS_INT_ADAPTADOR = ("contagem", "hooks_configurados")
 
 
 def _raiz(projeto):
@@ -241,110 +205,6 @@ def controle_local(projeto, rotas=None):
     }
     if isinstance(dados.get("revisao"), str):
         resultado["revisao"] = _texto_limpo(dados["revisao"], 128)
-    return resultado
-
-
-def _ultimos_por_acao(historico):
-    ultimo_geral = {}
-    ultimo_ia = {}
-    for evento in historico:
-        acao = evento.get("acao")
-        if not acao:
-            continue
-        ultimo_geral[acao] = evento
-        executor = str(evento.get("executor") or "").strip()
-        if executor not in EXECUTORES_AUXILIARES:
-            ultimo_ia[acao] = evento
-    resultado = {}
-    for acao, evento in ultimo_geral.items():
-        executor = str(evento.get("executor") or "").strip()
-        ia = ultimo_ia.get(acao)
-        if executor in EXECUTORES_AUXILIARES and ia is not None:
-            if evento.get("status") == "ok":
-                resultado[acao] = {**ia, "ultimo_script": evento}
-            else:
-                resultado[acao] = {
-                    **evento,
-                    "autor_ia": ia.get("executor"),
-                    "evento_ia": ia,
-                }
-        else:
-            resultado[acao] = evento
-    return resultado
-
-
-def _sanitizar_historico_adaptador(itens):
-    if not isinstance(itens, list):
-        return []
-    saida = []
-    campos = ("acao", "id", "quando", "agente", "executor", "status", "modelo")
-    for item in itens[-LIMITE_LISTA_LOCAL:]:
-        if not isinstance(item, dict):
-            continue
-        limpo = {
-            c: _texto_limpo(item[c], 120)
-            for c in campos
-            if isinstance(item.get(c), str)
-        }
-        if limpo:
-            saida.append(limpo)
-    return saida
-
-
-def _sanitizar_decisao_adaptador(valor):
-    if not isinstance(valor, dict):
-        return None
-    campos = ("estado", "decisao", "autor", "versao", "motivo", "escopo")
-    limpo = {
-        c: _texto_limpo(valor[c])
-        for c in campos
-        if isinstance(valor.get(c), str)
-    }
-    return limpo or None
-
-
-def _copiar_campos_adaptador(dados):
-    resultado = {"origem": "adaptador"}
-    for chave in CAMPOS_TEXTO_ADAPTADOR:
-        if isinstance(dados.get(chave), str):
-            resultado[chave] = _texto_limpo(dados[chave])
-    for chave in CAMPOS_LISTA_ADAPTADOR:
-        lista = _lista_textos(dados.get(chave))
-        if lista is not None:
-            resultado[chave] = lista
-    for chave in CAMPOS_INT_ADAPTADOR:
-        valor = dados.get(chave)
-        if type(valor) is int and valor >= 0:
-            resultado[chave] = valor
-    return resultado
-
-
-def _copiar_extras_adaptador(dados, resultado):
-    if isinstance(dados.get("terminal_aberto"), bool):
-        resultado["terminal_aberto"] = dados["terminal_aberto"]
-    if isinstance(dados.get("delegacao"), str):
-        resultado["delegacao"] = _texto_limpo(dados["delegacao"], 80)
-    if "recibos" in dados:
-        recibos = dados["recibos"]
-        if recibos is None or isinstance(recibos, list) or type(recibos) is int:
-            resultado["recibos"] = recibos
-    decisao = _sanitizar_decisao_adaptador(dados.get("decisao"))
-    if decisao:
-        resultado["decisao"] = decisao
-    if "historico" in dados:
-        resultado["historico"] = _sanitizar_historico_adaptador(dados["historico"])
-
-
-def leitura_adaptador(projeto, rotas=None):
-    rotas = rotas if rotas is not None else ler(projeto)
-    config = rotas.get("adaptador") if isinstance(rotas, dict) else None
-    if not isinstance(config, dict):
-        return None
-    dados = ler_json_local(projeto, config.get("estado"))
-    if not dados:
-        return None
-    resultado = _copiar_campos_adaptador(dados)
-    _copiar_extras_adaptador(dados, resultado)
     return resultado
 
 
