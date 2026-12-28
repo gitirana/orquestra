@@ -9,6 +9,7 @@ import { ligacoesDoFluxo, seguintesDe } from "../nucleo/ligacoes.js";
 import { icone } from "../componentes/icones.js";
 import { abrirLigacao, arrastando, desenharMapa, enquadrar, montarMapa, mostrarNo, mudarZoom, organizar } from "../componentes/mapa.js";
 import { abrirDialogo, rodapeDialogo } from "../componentes/dialogo.js";
+import { htmlControle } from "../componentes/controle.js";
 import { htmlRegras } from "./etapas.js";
 
 const ARGUMENTO_DE_ALVO = /issue|alvo|numero|número/i;
@@ -110,6 +111,7 @@ function detalheFase(fase) {
     <div class="detalhe-topo"><span class="situacao">${ultimaExecucao(fase.ultima)}</span><button class="so-icone fechar-detalhe" data-acao="fechar-detalhe" aria-label="Fechar detalhe">${icone("fechar")}</button></div>
     <h2>${esc(nomeDaAcao(fase.nome))}</h2>
     <p class="explicacao">${esc(fase.descricao)}</p>
+    ${htmlControle(estado.fluxo.controle)}
     ${botoesRodar(fase)}
     <h3>Etapas</h3>
     ${fase.encadeia.length ? `<p class="explicacao">Roda em sequência: ${fase.encadeia.map((n) => `<code>${esc(n)}</code>`).join(", ")}.</p>` : `<ol class="etapas">${fase.etapas.map((e) => htmlEtapa(fase, e)).join("")}</ol>`}
