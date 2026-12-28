@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 globalThis.localStorage = { getItem: () => null, setItem: () => {} };
-const { htmlFila, manchete } = await import("../web/abas/central.js");
+const { htmlEtapasAgora, htmlFila, htmlOrientacao, manchete } = await import("../web/abas/central.js");
 const { estado } = await import("../web/nucleo/estado.js");
 const { dispensar, devolver, grupo, podeRepetir } = await import("../web/nucleo/fila.js");
 const { htmlPauta } = await import("../web/componentes/pauta.js");
@@ -247,5 +247,300 @@ trocarProjeto("a");
 await atrasado;
 assert.equal(estado.resumos, null);
 assert.deepEqual(estado.execucoes, []);
+
+const orientacaoA = {
+  esquema: 1,
+  projeto: { id: "atlas", nome: "Atlas · Central" },
+  entrega: { id: "EST-001", versao: "V02" },
+  andamento: { entregues: 3, total: 4 },
+  destaque: {
+    prioridade: "decisao",
+    titulo: "Conferir ergonomia",
+    acao: "Revisar encaixe",
+    texto: "Aguardar Tau sobre o encaixe da superfície.",
+    etapa: "SUP-03",
+    disparo: false,
+    aviso_sessao: "Nova sessão antes de executar",
+    bloqueio_seguinte: "SUP-04 bloqueada até resolver SUP-03",
+    eixos: { processo: "encerrado", entrega: "registrada", decisao: "pendente", sessao: "troca necessária" },
+  },
+  etapas: [
+    { nome: "SUP-03", titulo: "Conferir ergonomia", papel: "QA", prioridade: "decisao", texto_situacao: "Sua decisão", bloqueada: false, executor: { nome: "claude", modelo_solicitado: null, modelo_efetivo: null }, eixos: { entrega: "registrada" } },
+    { nome: "SUP-04", titulo: "Registrar decisão", papel: "Design", prioridade: "disponivel", texto_situacao: "Bloqueada", bloqueada: true, executor: { nome: "claude", modelo_solicitado: null, modelo_efetivo: null }, eixos: { entrega: "ausente" } },
+  ],
+  auxiliares: [{ nome: "controle", titulo: "Controle", descricao: "Conferir sessão" }],
+  observabilidade: { hooks_configurados: 3, execucoes_confirmadas: null, delegacao: "Sem confirmação", origem_delegacao: "relatada" },
+};
+const htmlA = htmlOrientacao(orientacaoA, false);
+assert.match(htmlA, /3 de 4 entregas registradas/);
+assert.match(htmlA, /Nova sessão antes de executar/);
+assert.match(htmlA, /SUP-04 bloqueada/);
+assert.match(htmlA, /data-acao="acao-destaque"/);
+const listaA = htmlEtapasAgora(orientacaoA, "SUP-03");
+assert.match(listaA, /execuções confirmadas: Desconhecido/);
+assert.match(listaA, /Ações auxiliares \(1\)/);
+
+const htmlB = htmlOrientacao({
+  ...orientacaoA,
+  destaque: {
+    prioridade: "ativo",
+    titulo: "Produzir prova",
+    acao: "Acompanhar",
+    texto: "claude trabalha em SUP-02 · nenhuma ação necessária",
+    etapa: "SUP-02",
+    disparo: false,
+    aviso_sessao: "",
+    bloqueio_seguinte: "",
+    eixos: { processo: "ativo", entrega: "ausente", decisao: "dispensada", sessao: "atual" },
+  },
+}, false);
+assert.match(htmlB, /nenhuma ação necessária/);
+assert.doesNotMatch(htmlB, /data-acao="acao-destaque"/);
+
+const htmlC = htmlOrientacao({
+  ...orientacaoA,
+  destaque: {
+    prioridade: "decisao",
+    titulo: "Conferir ergonomia",
+    acao: "Fechar terminal",
+    texto: "Entrega registrada · feche o terminal",
+    etapa: "SUP-03",
+    disparo: false,
+    aviso_sessao: "",
+    bloqueio_seguinte: "",
+    eixos: { processo: "ativo", entrega: "registrada", decisao: "pendente", sessao: "atual" },
+  },
+}, false);
+assert.match(htmlC, /Entrega registrada · feche o terminal/);
+assert.doesNotMatch(htmlC, /data-acao="acao-destaque"/);
+
+const htmlDesc = htmlOrientacao(orientacaoA, true);
+assert.match(htmlDesc, /Sem comunicação com o servidor/);
+assert.doesNotMatch(htmlDesc, /data-acao="acao-destaque"/);
+
+const htmlHostil = htmlOrientacao({
+  ...orientacaoA,
+  projeto: { id: "x", nome: "<script>alert(1)</script>" },
+  destaque: { ...orientacaoA.destaque, titulo: "<img src=x onerror=alert(1)>" },
+}, false);
+assert.doesNotMatch(htmlHostil, /<script>|<img /);
+assert.match(htmlA, /eixos-inline/);
+
+const { htmlProjetos, htmlPlanejador } = await import("../web/abas/projetos.js");
+const htmlProj = htmlProjetos([{ id: "p1", nome: "Atlas", caminho: "/tmp/a" }], [{ id: "r1", nome: "<script>Ideia</script>", receita: "mvp", descricao: "Sem pasta" }]);
+assert.match(htmlProj, /Rascunho sem pasta/);
+assert.match(htmlProj, /&lt;script&gt;Ideia&lt;\/script&gt;/);
+assert.doesNotMatch(htmlProj, /<script>Ideia/);
+const htmlPlan = htmlPlanejador({ id: "r1", nome: "Teste", receita: "mvp", respostas: { revisao: "Sim, revisão cruzada" } });
+assert.match(htmlPlan, /REVISOR/);
+
+assert.match(htmlA, /trilha-agora/);
+assert.match(htmlA, /chip-papel/);
+assert.match(htmlA, /chip-modelo/);
+assert.match(htmlA, /eixos-detalhe/);
+
+const { ACOES_CENTRAL, renderCentral } = await import("../web/abas/central.js");
+const conteudoFake = {
+  _html: "",
+  childNodes: [],
+  contains: () => false,
+  get innerHTML() { return this._html; },
+  set innerHTML(v) { this._html = v; this.childNodes = v ? [1] : []; },
+};
+globalThis.matchMedia = () => ({ matches: true });
+globalThis.document = {
+  querySelector: (s) => (s === "#conteudo" ? conteudoFake : null),
+  activeElement: null,
+};
+estado.atual = "atlas";
+estado.projetos = [{ id: "atlas", nome: "Atlas", caminho: "/tmp/atlas" }];
+estado.execucoes = [];
+estado.orientacao = orientacaoA;
+estado.visaoCentral = "etapas";
+renderCentral();
+assert.match(conteudoFake.innerHTML, /etapas-agora/);
+ACOES_CENTRAL["visao-central"]({ visao: "execucoes" });
+assert.match(conteudoFake.innerHTML, /Nenhuma execução registrada/);
+ACOES_CENTRAL["visao-central"]({ visao: "etapas" });
+assert.match(conteudoFake.innerHTML, /etapas-agora/);
+
+const { coletarAgentesDoFormulario, htmlEditorAgentes, opcoesReserva } = await import("../web/dialogos/agentes.js");
+const agentesTeste = {
+  claude: { rotulo: "Claude Code", modelos: ["haiku", "sonnet", "opus"], fallback: [], formato: "claude-stream", args_modelo: ["--model", "{modelo}"] },
+  codex: { rotulo: "<Codex>", modelos: ["padrão"], fallback: ["claude:haiku"], formato: "texto", comando_edicao: ["codex"] },
+};
+const reservasCodex = opcoesReserva(agentesTeste, "codex");
+assert.ok(reservasCodex.some((r) => r.valor === "claude:haiku"));
+assert.ok(!reservasCodex.some((r) => r.valor.includes("opus")));
+const editorHtml = htmlEditorAgentes(agentesTeste);
+assert.match(editorHtml, /&lt;Codex&gt;/);
+assert.doesNotMatch(editorHtml, /<Codex>/);
+assert.doesNotMatch(editorHtml, /args_modelo/);
+const formFake = { querySelectorAll: () => [], elements: {} };
+const coletado = coletarAgentesDoFormulario(formFake, agentesTeste, false);
+assert.deepEqual(coletado.codex.comando_edicao, ["codex"]);
+assert.deepEqual(coletado.claude.args_modelo, ["--model", "{modelo}"]);
+
+const { configurarAbas, htmlAtalho, opcoesPaleta } = await import("../web/nucleo/navegacao.js");
+configurarAbas([{ id: "projetos", rotulo: "Projetos" }, { id: "central", rotulo: "Agora" }, { id: "fluxo", rotulo: "Fluxo" }]);
+const opcoes = opcoesPaleta();
+assert.deepEqual(opcoes.find((o) => o.rotulo === "Ir para Fluxo")?.atalho, ["G", "F"]);
+assert.deepEqual(opcoes.find((o) => o.rotulo === "Atualizar dados")?.atalho, ["R"]);
+assert.deepEqual(opcoes.find((o) => o.rotulo === "Recolher / expandir barra lateral")?.atalho, ["["]);
+assert.match(htmlAtalho(["G", "F"]), /<kbd class="kbd">G<\/kbd><kbd class="kbd">F<\/kbd>/);
+
+const { htmlDetalheEtapa } = await import("../web/abas/central.js");
+estado.fluxo = {
+  existe: true,
+  executores: [],
+  fases: [
+    { nome: "SUP-03", argumentos: [], depende: ["SUP-02"], criterios: ["<criterio>", "Prova"], aprovacao: true, encadeia: [], seguinte: null },
+  ],
+};
+estado.progresso = {
+  "SUP-03": {
+    status: "concluida",
+    pode_aprovar: true,
+    pode_concluir: false,
+    pendentes: [],
+    criterios: [{ texto: "<criterio>", ok: true }, { texto: "Prova", ok: true }],
+  },
+};
+const detalheEtapaHtml = htmlDetalheEtapa(
+  {
+    nome: "SUP-03",
+    titulo: "<Examinar>",
+    papel: "QA",
+    prioridade: "decisao",
+    texto_situacao: "Sua decisão",
+    bloqueada: false,
+    disparo: true,
+    executor: { nome: "claude", modelo_solicitado: null, modelo_efetivo: null },
+    eixos: { processo: "encerrado", entrega: "registrada", decisao: "pendente", sessao: "atual" },
+  },
+  estado.fluxo.fases[0],
+  orientacaoA,
+  false,
+);
+assert.match(detalheEtapaHtml, /secao-regras/);
+assert.match(detalheEtapaHtml, /criterios-lista/);
+assert.match(detalheEtapaHtml, /Aprovar etapa/);
+assert.match(detalheEtapaHtml, /Reabrir para ajuste/);
+assert.match(detalheEtapaHtml, /Editar regras/);
+assert.match(detalheEtapaHtml, /detalhe-tecnico/);
+assert.match(detalheEtapaHtml, /&lt;criterio&gt;/);
+assert.match(detalheEtapaHtml, /&lt;Examinar&gt;/);
+assert.doesNotMatch(detalheEtapaHtml, /<criterio>|<Examinar>/);
+assert.equal((detalheEtapaHtml.match(/class="primario"/g) || []).length, 1);
+
+const planoRico = {
+  id: "p2",
+  nome: "<Plano M2>",
+  receita: "mvp",
+  perfil: { id: "interface", versao: "v1" },
+  revisao_aprovada: 1,
+  revisoes: [{ numero: 1, estado: "aprovada", congelada: true, nota: "R1" }],
+  ficha: {
+    objetivo: "<Objetivo>",
+    publico: "Devs",
+    problema: "Lento",
+    evidencia_sucesso: "Testes",
+    restricoes: "RAM baixa",
+    escopo_v1: ["<Item1>"],
+    exclusoes: [],
+    hipoteses: [],
+    pendencias: [],
+  },
+  respostas: { revisao: "Sim, revisão cruzada" },
+  lacunas: { rodada: [{ chave: "ambiente", destino: "respostas", titulo: "Onde roda?", valor: "", opcoes: ["Local"] }], total_abertas: 1, respondidas: 7, total: 8 },
+};
+const htmlEntrevista = htmlPlanejador(planoRico, { aba: "entrevista" });
+assert.match(htmlEntrevista, /Entrevista por lacunas/);
+assert.match(htmlEntrevista, /7\/8 respondidas/);
+assert.match(htmlEntrevista, /&lt;Plano M2&gt;/);
+assert.doesNotMatch(htmlEntrevista, /<Plano M2>/);
+const htmlFicha = htmlPlanejador(planoRico, { aba: "ficha" });
+assert.match(htmlFicha, /Escopo v1 \(confirmado\)/);
+assert.match(htmlFicha, /&lt;Item1&gt;/);
+const htmlRevisoes = htmlPlanejador(planoRico, {
+  aba: "revisoes",
+  comparacao: { de: "R1", para: "atual", diferencas: [{ campo: "ficha.objetivo", rotulo: "Objetivo", tipo: "alterado", antes: "A", depois: "<B>" }] },
+});
+assert.match(htmlRevisoes, /Aprovada · Congelada/);
+assert.match(htmlRevisoes, /&lt;B&gt;/);
+const htmlExportar = htmlPlanejador(planoRico, { aba: "exportar", exportacao: { markdown: "# <Plano M2>", excluidos: ["notas_privadas"] } });
+assert.match(htmlExportar, /Copiar Markdown/);
+assert.match(htmlExportar, /Excluído: notas_privadas/);
+
+const htmlPreparar = htmlPlanejador(planoRico, {
+  aba: "preparar",
+  preparacao: {
+    modo: "github",
+    caminho: "/tmp/<pasta>",
+    conta: "tau",
+    repositorio: "app",
+    visibilidade: "privado",
+    branch: "main",
+    pedir_remoto: true,
+    autorizacoes: { escrita_local: "concedida", criar_remoto: "concedida" },
+    remoto: { status: "pendente_reconciliacao", dono: "<dono>", repositorio: "app" },
+    arquivos: [{ caminho: "README.md", acao: "preservar", motivo: "Arquivo existente" }],
+    resumo: { criar: 0, preservar: 1, custos: "0 chamadas de IA", efeitos_remotos: "GitHub (privado)" },
+    operacoes: [],
+  },
+});
+assert.match(htmlPreparar, /Preservar · colisão/);
+assert.match(htmlPreparar, /Reconciliar dono e ID/);
+assert.match(htmlPreparar, /&lt;pasta&gt;/);
+assert.match(htmlPreparar, /&lt;dono&gt;/);
+assert.doesNotMatch(htmlPreparar, /<pasta>|<dono>/);
+
+const contarPrimarios = (html) => (html.match(/class="[^"]*\bprimario\b/g) || []).length;
+assert.ok(contarPrimarios(`${htmlA}${detalheEtapaHtml}`) <= 1);
+assert.ok(contarPrimarios(htmlEntrevista) <= 1);
+assert.ok(contarPrimarios(htmlFicha) <= 1);
+assert.ok(contarPrimarios(htmlRevisoes) <= 1);
+assert.ok(contarPrimarios(htmlExportar) <= 1);
+assert.ok(contarPrimarios(htmlPreparar) <= 1);
+const htmlPrepararPronto = htmlPlanejador(planoRico, {
+  aba: "preparar",
+  preparacao: {
+    modo: "local",
+    caminho: "/tmp/app",
+    pedir_remoto: true,
+    autorizacoes: { escrita_local: "concedida", criar_remoto: "pendente" },
+    remoto: { status: "nao_criado" },
+    arquivos: [],
+    resumo: { criar: 0, preservar: 0, custos: "0", efeitos_remotos: "Só local" },
+    operacoes: [],
+  },
+});
+assert.equal(contarPrimarios(htmlPrepararPronto), 1);
+
+const htmlOrganizar = htmlPlanejador(planoRico, {
+  aba: "organizar",
+  erroCiclo: "Dependência circular detectada: <T1 -> T2 -> T1>",
+  autorizarSinc: true,
+  organizacao: {
+    marcos: [{ id: "M1", titulo: "<Marco 1>", demonstracao: "Prova", orcamento_chamadas: 2 }],
+    tarefas: [
+      { id: "T1", marco_id: "M1", titulo: "<Tarefa 1>", responsavel: "BUILDER", requisitos: ["<Req>"], teste: "Unit", depende: [] },
+    ],
+    sincronizacao: {},
+    validacao: {
+      valido: true,
+      ciclos: [],
+      ordem_topologica: ["T1"],
+      cobertura: [{ requisito: "<Req>", status: "coberto", tarefas: ["T1"] }],
+      descobertos: [],
+    },
+  },
+});
+assert.match(htmlOrganizar, /Marcos e tarefas/);
+assert.match(htmlOrganizar, /Cobertura de requisitos v1/);
+assert.match(htmlOrganizar, /&lt;Marco 1&gt;/);
+assert.match(htmlOrganizar, /&lt;T1 -&gt; T2 -&gt; T1&gt;/);
+assert.doesNotMatch(htmlOrganizar, /<Marco 1>|<Tarefa 1>/);
+assert.ok(contarPrimarios(htmlOrganizar) <= 1);
 
 await import("./controle.mjs");
