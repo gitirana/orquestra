@@ -76,7 +76,7 @@ function ultimaExecucao(ultima) {
 }
 
 function podeAgirPelasRegras(progresso) {
-  return progresso && (progresso.pode_aprovar || ((progresso.status === "pendente" || progresso.status === "bloqueada") && progresso.pode_concluir));
+  return Boolean(progresso?.pode_aprovar);
 }
 
 function botoesRodar(fase) {
