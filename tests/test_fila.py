@@ -123,6 +123,7 @@ class TesteFila(unittest.TestCase):
 
     def test_atualizar_valida_campos_e_estado(self):
         fila.criar("a", "m1", "A1", tarefa_id="a1")
+        fila.reservar("a", os.getpid(), "tok")
         tarefa = fila.atualizar("a1", estado="em_execucao", dono_pid=os.getpid(), dono_token="tok",
                                 branch="feat/x", pr=7, autores=["codex", "sonnet"])
         self.assertEqual((tarefa["estado"], tarefa["branch"], tarefa["pr"], tarefa["autores"]),
@@ -203,16 +204,26 @@ class TesteFila(unittest.TestCase):
 
     def test_atualizar_ativo_exige_dono_valido(self):
         fila.criar("a", "m1", "A1", tarefa_id="a1")
-        with self.assertRaises(ValueError):
-            fila.atualizar("a1", estado="reservada")
-        with self.assertRaises(ValueError):
-            fila.atualizar("a1", estado="reservada", dono_pid=True, dono_token="tok")
-        with self.assertRaises(ValueError):
-            fila.atualizar("a1", estado="reservada", dono_pid=os.getpid(), dono_token="")
-        self.assertEqual(fila.obter("a1")["estado"], "pronta")
         fila.reservar("a", os.getpid(), "tok")
         with self.assertRaises(erros.Conflito):
             fila.atualizar("a1", dono_pid=0, dono_token="tok")
+        with self.assertRaises(erros.Conflito):
+            fila.atualizar("a1", dono_pid=True, dono_token="tok")
+        with self.assertRaises(erros.Conflito):
+            fila.atualizar("a1", dono_pid=os.getpid(), dono_token="")
+        self.assertEqual(fila.obter("a1")["estado"], "reservada")
+
+    def test_atualizar_nao_ativa_tarefa_inativa(self):
+        for estado in ("pronta", "concluida", "bloqueada"):
+            projeto = f"p-{estado}"
+            fila.criar(projeto, "m1", "A1", tarefa_id=projeto)
+            if estado != "pronta":
+                fila.reservar(projeto, os.getpid(), "tok")
+                fila.liberar(projeto, estado, dono_token="tok")
+            for ativo in ("reservada", "em_execucao"):
+                with self.assertRaises(erros.Conflito):
+                    fila.atualizar(projeto, estado=ativo, dono_pid=os.getpid(), dono_token="novo")
+            self.assertEqual(fila.obter(projeto)["estado"], estado)
 
     def test_atualizar_para_fora_de_ativos_limpa_dono(self):
         fila.criar("a", "m1", "A1", tarefa_id="a1")
@@ -279,6 +290,15 @@ class TesteFila(unittest.TestCase):
             with patch.dict(sys.modules, {"ctypes": fake}):
                 self.assertIs(fila._pid_vivo_windows(123), esperado)
         fake.WinDLL.assert_called_with("kernel32", use_last_error=True)
+
+    def test_pid_vivo_windows_falha_ao_consultar_codigo_conta_como_vivo(self):
+        kernel = MagicMock()
+        kernel.OpenProcess.return_value = 1
+        kernel.GetExitCodeProcess.return_value = 0
+        fake = MagicMock(WinDLL=MagicMock(return_value=kernel))
+        with patch.dict(sys.modules, {"ctypes": fake}):
+            self.assertIs(fila._pid_vivo_windows(123), True)
+        kernel.CloseHandle.assert_called_once()
 
     def test_reservar_explicita_com_dono_morto_e_trabalho_persiste_bloqueio(self):
         fila.criar("a", "m1", "A1", tarefa_id="a1")

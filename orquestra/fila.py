@@ -133,7 +133,7 @@ def _pid_vivo_windows(pid):
         return ctypes.get_last_error() == ERROR_ACCESS_DENIED
     try:
         codigo = ctypes.c_ulong()
-        return bool(kernel.GetExitCodeProcess(processo, ctypes.byref(codigo))) and codigo.value == 259
+        return True if not kernel.GetExitCodeProcess(processo, ctypes.byref(codigo)) else codigo.value == 259
     finally:
         kernel.CloseHandle(processo)
 
@@ -178,7 +178,9 @@ def _validar_dono(dono_pid, dono_token):
 
 def _exigir_dono_da_reserva(linha, valores, estado):
     if linha["estado"] not in ATIVOS:
-        if estado not in ATIVOS and valores.get("dono_token") is not None:
+        if estado in ATIVOS:
+            raise erros.Conflito("Use reservar para ativar uma tarefa.")
+        if valores.get("dono_token") is not None:
             raise erros.Conflito("Reserva pertence a outro dono.")
         return
     if (valores.get("dono_token") != linha["dono_token"]
