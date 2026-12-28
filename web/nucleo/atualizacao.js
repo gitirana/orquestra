@@ -12,6 +12,7 @@ const FONTES = [
   { chave: "github", caminho: (id) => `/api/projetos/${id}/github`, ativa: () => estado.github },
   { chave: "cerebro", caminho: (id) => `/api/projetos/${id}/cerebro`, ativa: () => estado.cerebro },
   { chave: "fluxo", caminho: (id) => `/api/projetos/${id}/fluxo`, ativa: () => estado.fluxo },
+  { chave: "orientacao", caminho: (id) => `/api/projetos/${id}/orientacao?alvo=${encodeURIComponent(estado.alvoFluxo)}`, ativa: () => Boolean(estado.fluxo?.existe || estado.orientacao) },
   { chave: "resumos", caminho: (id) => `/api/projetos/${id}/resumos`, ativa: () => estado.resumos },
   { chave: "orcamento", caminho: (id) => `/api/projetos/${id}/orcamento`, ativa: () => estado.aba === "uso" },
   { chave: "uso", caminho: (id) => `/api/uso?projeto=${id}`, ativa: () => estado.uso },
@@ -66,33 +67,62 @@ async function atualizarUsoGeral() {
   if (!emEdicao()) renderPaginaUsoGeral();
 }
 
-export async function atualizarEmSegundoPlano() {
-  const id = estado.atual;
-  if (!id && estado.usoGeral && !document.hidden && !emAndamento) {
-    emAndamento = true;
-    try {
-      await atualizarUsoGeral();
-    } finally {
-      emAndamento = false;
+function atualizarConexao(resultados) {
+  if (!resultados.length) {
+    if (!estado.desconectado) {
+      estado.desconectado = true;
+      renderPendente = true;
     }
-    return;
+    return false;
   }
-  if (!id || document.hidden || emAndamento || !$("#conteudo")) return;
+  if (estado.desconectado) {
+    estado.desconectado = false;
+    renderPendente = true;
+  }
+  return true;
+}
+
+async function atualizarUsoSeVisivel() {
+  emAndamento = true;
+  try {
+    await atualizarUsoGeral();
+  } finally {
+    emAndamento = false;
+  }
+}
+
+function renderizarSeLivre() {
+  if (renderPendente && !emEdicao()) {
+    renderPendente = false;
+    renderLateral();
+    atualizarAbaAtual();
+  }
+}
+
+async function sincronizarProjeto(id) {
   emAndamento = true;
   try {
     const sessao = estado.sessao;
     const resultados = await buscar(id);
     if (id !== estado.atual || sessao !== estado.sessao) return;
-    if (aplicar(resultados)) renderPendente = true;
-    marcarAtualizacao();
-    if (renderPendente && !emEdicao()) {
-      renderPendente = false;
-      renderLateral();
-      atualizarAbaAtual();
+    if (atualizarConexao(resultados)) {
+      if (aplicar(resultados)) renderPendente = true;
+      marcarAtualizacao();
     }
+    renderizarSeLivre();
   } finally {
     emAndamento = false;
   }
+}
+
+export async function atualizarEmSegundoPlano() {
+  if (document.hidden || emAndamento) return;
+  const id = estado.atual;
+  if (!id) {
+    if (estado.usoGeral) await atualizarUsoSeVisivel();
+    return;
+  }
+  if ($("#conteudo")) await sincronizarProjeto(id);
 }
 
 export function iniciarAtualizacaoAutomatica() {

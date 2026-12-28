@@ -247,3 +247,5 @@ trocarProjeto("a");
 await atrasado;
 assert.equal(estado.resumos, null);
 assert.deepEqual(estado.execucoes, []);
+
+await import("./controle.mjs");

@@ -9,6 +9,7 @@ import { ligacoesDoFluxo, seguintesDe } from "../nucleo/ligacoes.js";
 import { icone } from "../componentes/icones.js";
 import { abrirLigacao, arrastando, desenharMapa, enquadrar, montarMapa, mostrarNo, mudarZoom, organizar } from "../componentes/mapa.js";
 import { abrirDialogo, rodapeDialogo } from "../componentes/dialogo.js";
+import { htmlControle } from "../componentes/controle.js";
 import { htmlRegras } from "./etapas.js";
 
 const ARGUMENTO_DE_ALVO = /issue|alvo|numero|número/i;
@@ -22,7 +23,8 @@ function carregar(id) {
 
 function rotuloExecutor(executor) {
   const voz = vozDe(executor.nome).nome;
-  return `${voz} (${executor.nome})${executor.interativo ? ", no terminal" : ""}`;
+  const origem = executor.terminal && executor.cli ? executor.cli : executor.nome;
+  return `${voz} (${origem})${executor.interativo || executor.terminal ? ", no terminal" : ""}`;
 }
 
 function opcoesExecutor(atual) {
@@ -72,11 +74,19 @@ function semWorkflow() {
 function ultimaExecucao(ultima) {
   if (!ultima) return "Ainda não rodou";
   const instante = Date.parse(ultima.quando) / 1000;
-  return `${esc(vozDe(String(ultima.executor)).nome)}, ${STATUS_DO_MOTOR[ultima.status] || esc(ultima.status)}${instante ? `, ${tempoRelativo(instante)}` : ""}`;
+  const autor = ultima.autor_ia || ultima.executor;
+  const auxiliar = ultima.ultimo_script ? ` · script ${ultima.ultimo_script.status || "ok"}` : "";
+  return `${esc(vozDe(String(autor)).nome)}, ${STATUS_DO_MOTOR[ultima.status] || esc(ultima.status)}${instante ? `, ${tempoRelativo(instante)}` : ""}${auxiliar}`;
+}
+
+function podeAgirPelasRegras(progresso) {
+  return progresso && (progresso.pode_aprovar || ((progresso.status === "pendente" || progresso.status === "bloqueada") && progresso.pode_concluir));
 }
 
 function botoesRodar(fase) {
   const progresso = estado.progresso[fase.nome];
+  const semAlvo = fase.argumentos.length > 0 && !estado.alvoFluxo;
+  const temPrimarioRegras = !semAlvo && podeAgirPelasRegras(progresso);
   const argumentos = fase.argumentos
     .map((a, i) => `<label>${esc(a)}<input data-argumento="${esc(fase.nome)}" value="${i === 0 && ARGUMENTO_DE_ALVO.test(a) ? esc(estado.alvoFluxo) : ""}"></label>`)
     .join("");
@@ -85,7 +95,7 @@ function botoesRodar(fase) {
     <h3>Rodar</h3>
     ${argumentos ? `<div class="argumentos">${argumentos}</div>` : ""}${pendentes}
     <div class="botoes acoes">
-      <button class="primario" data-acao="rodar-acao" data-fase="${esc(fase.nome)}">${fase.terminal ? "Abrir no terminal" : "Rodar agora"}</button>
+      <button class="${temPrimarioRegras ? "" : "primario"}" data-acao="rodar-acao" data-fase="${esc(fase.nome)}">${fase.terminal ? "Abrir no terminal" : "Rodar agora"}</button>
       <button data-acao="rodar-acao" data-fase="${esc(fase.nome)}" data-simular="1">Simular sem gastar cota</button>
     </div>`;
 }
@@ -110,6 +120,7 @@ function detalheFase(fase) {
     <div class="detalhe-topo"><span class="situacao">${ultimaExecucao(fase.ultima)}</span><button class="so-icone fechar-detalhe" data-acao="fechar-detalhe" aria-label="Fechar detalhe">${icone("fechar")}</button></div>
     <h2>${esc(nomeDaAcao(fase.nome))}</h2>
     <p class="explicacao">${esc(fase.descricao)}</p>
+    ${htmlControle(estado.fluxo.controle)}
     ${botoesRodar(fase)}
     <h3>Etapas</h3>
     ${fase.encadeia.length ? `<p class="explicacao">Roda em sequência: ${fase.encadeia.map((n) => `<code>${esc(n)}</code>`).join(", ")}.</p>` : `<ol class="etapas">${fase.etapas.map((e) => htmlEtapa(fase, e)).join("")}</ol>`}
@@ -156,6 +167,19 @@ function montarVisao() {
   if (visao === "mapa") montarMapa($("#area-mapa"), ACOES_DO_MAPA);
 }
 
+function garantirVisaoMapaOuLista() {
+  if (!$(visao === "mapa" ? "#mapa" : "#lista-fases")) montarVisao();
+}
+
+function atualizarDetalheFluxo(f) {
+  const fase = faseDoFluxo(estado.faseAberta);
+  const detalhe = $("#detalhe");
+  detalhe.classList.toggle("aberto", Boolean(fase) && estado.detalheAberto);
+  if (visao === "mapa") desenharMapa();
+  else trocar($("#lista-fases"), f.fases.map(linhaFase).join(""));
+  if (fase) trocar(detalhe, detalheFase(fase));
+}
+
 export function renderFluxo() {
   if (arrastando()) return;
   const f = estado.fluxo;
@@ -165,18 +189,14 @@ export function renderFluxo() {
   }
   visao ??= lerVisao();
   if (!faseDoFluxo(estado.faseAberta)) estado.faseAberta = f.fases[0]?.nome;
-  if (!$(visao === "mapa" ? "#mapa" : "#lista-fases")) montarVisao();
-  const fase = faseDoFluxo(estado.faseAberta);
-  const detalhe = $("#detalhe");
-  detalhe.classList.toggle("aberto", Boolean(fase) && estado.detalheAberto);
-  if (visao === "mapa") desenharMapa();
-  else trocar($("#lista-fases"), f.fases.map(linhaFase).join(""));
-  if (fase) trocar(detalhe, detalheFase(fase));
+  garantirVisaoMapaOuLista();
+  atualizarDetalheFluxo(f);
 }
 
 async function gravarRegras(acao, mudancas) {
   const { depende, criterios, aprovacao } = faseDoFluxo(acao);
   estado.fluxo = await api(`/api/projetos/${estado.atual}/fluxo/regras`, { metodo: "PUT", corpo: { acao, depende, criterios, aprovacao, ...mudancas } });
+  api(`/api/projetos/${estado.atual}/orientacao?alvo=${encodeURIComponent(estado.alvoFluxo)}`).then((o) => { estado.orientacao = o; }).catch(() => {});
 }
 
 async function definirLigacao(de, para, { sugere, exige }) {
@@ -219,6 +239,7 @@ export function aoMudarLigacao(evento) {
 
 async function salvarCadeia(fase, indice, executores) {
   estado.fluxo = await api(`/api/projetos/${estado.atual}/fluxo`, { metodo: "PUT", corpo: { acao: fase, indice: Number(indice), executores } });
+  api(`/api/projetos/${estado.atual}/orientacao?alvo=${encodeURIComponent(estado.alvoFluxo)}`).then((o) => { estado.orientacao = o; }).catch(() => {});
   renderFluxo();
   aviso(`${nomeDaAcao(fase)}: ${cadeiaDeVozes(executores).join(", depois ")}`);
 }
