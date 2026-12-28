@@ -3,7 +3,7 @@ import { tentar } from "../nucleo/aviso.js";
 import { $, $$, esc } from "../nucleo/dom.js";
 import { estado, faseDoFluxo } from "../nucleo/estado.js";
 import { seguintesDe } from "../nucleo/ligacoes.js";
-import { carregarAba, renderAbaAtual } from "../nucleo/navegacao.js";
+import { carregarAba, renderAbaAtual, renderLateral } from "../nucleo/navegacao.js";
 import { abrirDialogo, rodapeDialogo } from "../componentes/dialogo.js";
 
 const STATUS_ETAPA = { pendente: "Pendente", bloqueada: "Bloqueada", concluida: "Concluída", aprovada: "Aprovada" };
@@ -13,26 +13,64 @@ export function htmlRegras(fase) {
   const dados = `data-fase="${esc(fase.nome)}"`;
   const semAlvo = fase.argumentos.length > 0 && !estado.alvoFluxo;
   const aberta = p.status === "pendente" || p.status === "bloqueada";
-  const editar = `<button data-acao="regras-etapa" ${dados}>Editar regras</button>`;
-  if (!fase.depende.length && !fase.criterios.length && !fase.aprovacao && p.status === "pendente") {
-    return `<h3>Regras</h3><p class="dica">Sem dependências, critérios nem aprovação.</p><div class="botoes">${editar}</div>`;
+  const aguardando = Boolean(fase.aprovacao && p.status === "concluida");
+  const totalCriterios = p.criterios.length;
+  const okCriterios = p.criterios.filter((c) => c.ok).length;
+  const chips = [
+    ...fase.depende.map((d) => `<span class="chip-regra">Depois de <code>${esc(d)}</code></span>`),
+    estado.alvoFluxo && fase.argumentos.length ? `<span class="chip-regra">Alvo #${esc(estado.alvoFluxo)}</span>` : "",
+    fase.aprovacao ? `<span class="chip-regra">Requer aprovação</span>` : "",
+  ].filter(Boolean);
+  const motivoBloqueio = p.pendentes.length ? `Conclua antes: ${p.pendentes.join(", ")}` : "Marque todos os critérios";
+  let acoesDecisao = "";
+  if (p.pode_aprovar && !semAlvo) {
+    acoesDecisao = `
+      <div class="decisao-acoes">
+        <span class="decisao-rotulo">Decisão pendente</span>
+        <div class="botoes">
+          <button class="primario" data-acao="etapa" data-operacao="aprovar" ${dados}>Aprovar etapa</button>
+          <button data-acao="etapa" data-operacao="reabrir" ${dados}>Reabrir para ajuste</button>
+        </div>
+      </div>`;
+  } else if (aberta && !semAlvo) {
+    acoesDecisao = `
+      <div class="decisao-acoes">
+        <div class="botoes">
+          <button class="${p.pode_concluir ? "primario" : ""}" data-acao="etapa" data-operacao="concluir" ${dados} ${p.pode_concluir ? "" : "disabled"} title="${esc(motivoBloqueio)}">Concluir etapa</button>
+          ${!p.pode_concluir ? `<span class="dica">${esc(motivoBloqueio)}</span>` : ""}
+        </div>
+      </div>`;
+  } else if (!aberta) {
+    acoesDecisao = `
+      <div class="decisao-acoes">
+        <span class="decisao-rotulo">${p.status === "aprovada" ? "Etapa aprovada" : "Etapa concluída"}</span>
+        <button class="discreto mini" data-acao="etapa" data-operacao="reabrir" ${dados}>Reabrir</button>
+      </div>`;
   }
-  const aguardando = fase.aprovacao && p.status === "concluida";
+  const seloEstado = aguardando
+    ? `<span class="contador-criterios espera">Aguardando aprovação</span>`
+    : (p.status === "aprovada" ? `<span class="contador-criterios feito">Aprovada</span>` : "");
   return `
-    <h3>Regras</h3>
-    <p class="explicacao">${STATUS_ETAPA[p.status] || esc(p.status)}${aguardando ? ", aguardando sua aprovação" : ""}${estado.alvoFluxo && fase.argumentos.length ? ` para #${esc(estado.alvoFluxo)}` : ""}.${fase.depende.length ? ` Roda depois de ${fase.depende.map((d) => `<code>${esc(d)}</code>`).join(", ")}.` : ""}${fase.aprovacao && !aguardando ? " Pede sua aprovação no fim." : ""}</p>
-    ${p.criterios.length ? `<ul class="criterios">${p.criterios.map((c) => `<li><label class="check"><input type="checkbox" ${dados} data-criterio="${esc(c.texto)}" ${c.ok ? "checked" : ""} ${aberta && !semAlvo ? "" : "disabled"}> ${esc(c.texto)}</label></li>`).join("")}</ul>` : ""}
-    ${semAlvo ? `<p class="dica">Informe a issue no topo da lista para marcar os critérios.</p>` : ""}
-    <div class="botoes">
-      ${p.pode_aprovar && !semAlvo ? `<button class="primario" data-acao="etapa" data-operacao="aprovar" ${dados}>Aprovar</button>` : ""}
-      ${aberta && !semAlvo ? `<button data-acao="etapa" data-operacao="concluir" ${dados} ${p.pode_concluir ? "" : "disabled"} title="${p.pendentes.length ? `Conclua antes: ${esc(p.pendentes.join(", "))}` : "Marque todos os critérios"}">Concluir</button>` : ""}
-      ${!aberta ? `<button data-acao="etapa" data-operacao="reabrir" ${dados}>Reabrir</button>` : ""}
-      ${editar}
-    </div>`;
+    <section class="secao-regras" aria-label="Critérios e decisão">
+      <div class="secao-topo">
+        <div class="secao-titulo-grupo">
+          <h3>Critérios e decisão</h3>
+          ${totalCriterios ? `<span class="contador-criterios">${okCriterios}/${totalCriterios} critérios</span>` : ""}
+          ${seloEstado}
+        </div>
+        <button type="button" class="discreto mini" data-acao="regras-etapa" ${dados}>Editar regras</button>
+      </div>
+      ${chips.length ? `<div class="regras-chips">${chips.join("")}</div>` : ""}
+      ${totalCriterios ? `<ul class="criterios-lista">${p.criterios.map((c) => `<li class="criterio-item ${c.ok ? "feito" : ""}"><label class="check"><input type="checkbox" ${dados} data-criterio="${esc(c.texto)}" ${c.ok ? "checked" : ""} ${aberta && !semAlvo ? "" : "disabled"}><span>${esc(c.texto)}</span></label></li>`).join("")}</ul>` : (!chips.length && p.status === "pendente" ? `<p class="dica">Sem critérios ou dependências configuradas.</p>` : "")}
+      ${semAlvo ? `<p class="dica">Informe a issue no topo da lista para marcar os critérios.</p>` : ""}
+      ${acoesDecisao}
+    </section>`;
 }
 
 async function alterarEtapa(fase, operacao, extra = {}) {
   estado.progresso = await api(`/api/projetos/${estado.atual}/progresso`, { metodo: "POST", corpo: { alvo: estado.alvoFluxo, acao: fase, operacao, ...extra } });
+  estado.orientacao = await api(`/api/projetos/${estado.atual}/orientacao?alvo=${encodeURIComponent(estado.alvoFluxo)}`).catch(() => estado.orientacao);
+  renderLateral();
   renderAbaAtual();
 }
 
