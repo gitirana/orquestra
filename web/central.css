@@ -281,7 +281,7 @@ dialog:has(.temas) { width: min(860px, 94vw); }
 .prep-arquivos { display: grid; gap: 6px; }
 .prep-arquivo { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--painel); border: 1px solid var(--borda); border-radius: 6px; padding: 7px 10px; }
 .prep-badge { font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--celula); color: var(--suave); white-space: nowrap; }
-.prep-badge.criar { color: var(--feito); }
+.prep-badge.criar, .prep-badge.criado { color: var(--feito); }
 .prep-badge.preservar { color: var(--espera); }
 .prep-badge.bloqueado { color: var(--espera); background: var(--espera-fundo); }
 .org-marco { display: grid; gap: 8px; background: var(--painel); border: 1px solid var(--borda); border-radius: var(--raio-menor); padding: 10px 12px; }

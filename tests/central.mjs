@@ -250,7 +250,7 @@ assert.deepEqual(estado.execucoes, []);
 
 const orientacaoA = {
   esquema: 1,
-  projeto: { id: "atlas", nome: "Atlas · Central" },
+  projeto: { id: "projeto-exemplo", nome: "Projeto Exemplo" },
   entrega: { id: "EST-001", versao: "V02" },
   andamento: { entregues: 3, total: 4 },
   destaque: {
@@ -327,7 +327,7 @@ assert.doesNotMatch(htmlHostil, /<script>|<img /);
 assert.match(htmlA, /eixos-inline/);
 
 const { htmlProjetos, htmlPlanejador } = await import("../web/abas/projetos.js");
-const htmlProj = htmlProjetos([{ id: "p1", nome: "Atlas", caminho: "/tmp/a" }], [{ id: "r1", nome: "<script>Ideia</script>", receita: "mvp", descricao: "Sem pasta" }]);
+const htmlProj = htmlProjetos([{ id: "p1", nome: "Projeto Exemplo", caminho: "/tmp/a" }], [{ id: "r1", nome: "<script>Ideia</script>", receita: "mvp", descricao: "Sem pasta" }]);
 assert.match(htmlProj, /Rascunho sem pasta/);
 assert.match(htmlProj, /&lt;script&gt;Ideia&lt;\/script&gt;/);
 assert.doesNotMatch(htmlProj, /<script>Ideia/);
@@ -352,8 +352,8 @@ globalThis.document = {
   querySelector: (s) => (s === "#conteudo" ? conteudoFake : null),
   activeElement: null,
 };
-estado.atual = "atlas";
-estado.projetos = [{ id: "atlas", nome: "Atlas", caminho: "/tmp/atlas" }];
+estado.atual = "projeto-exemplo";
+estado.projetos = [{ id: "projeto-exemplo", nome: "Projeto Exemplo", caminho: "/tmp/projeto-exemplo" }];
 estado.execucoes = [];
 estado.orientacao = orientacaoA;
 estado.visaoCentral = "etapas";
