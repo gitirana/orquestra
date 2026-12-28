@@ -11,6 +11,8 @@ SCRIPT_WINDOWS = RECURSOS / "seletor_windows.ps1"
 CODIGO_WINDOWS = RECURSOS / "SeletorDePasta.cs"
 SCRIPT_TK = RECURSOS / "seletor_tk.py"
 TEMPO_MAXIMO = 900
+TITULO = "Escolha a pasta do projeto"
+SELETORES_LINUX = ("zenity", "kdialog")
 
 
 def _comando(inicial):
@@ -20,6 +22,12 @@ def _comando(inicial):
         ambiente = dict(os.environ, ORQUESTRA_INICIAL=inicial,
                         ORQUESTRA_SELETOR_CS=CODIGO_WINDOWS.read_text(encoding="utf-8"))
         return ["powershell", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-EncodedCommand", codificado], ambiente
+    if sys.platform.startswith("linux"):
+        if processos.existe("zenity"):
+            return ["zenity", "--file-selection", "--directory", f"--title={TITULO}",
+                    f"--filename={inicial.rstrip(os.sep) + os.sep}"], None
+        if processos.existe("kdialog"):
+            return ["kdialog", "--getexistingdirectory", inicial, "--title", TITULO], None
     return [sys.executable, str(SCRIPT_TK), inicial], None
 
 
@@ -37,6 +45,8 @@ def escolher(inicial=""):
                                    errors="replace", timeout=TEMPO_MAXIMO, creationflags=processos.SEM_JANELA,
                                    env=ambiente)
     except subprocess.TimeoutExpired:
+        return {"caminho": ""}
+    if comando[0] in SELETORES_LINUX and resultado.returncode == 1 and not (resultado.stderr or "").strip():
         return {"caminho": ""}
     if resultado.returncode != 0:
         detalhe = (resultado.stderr or "").strip().splitlines()[-1:] or [""]

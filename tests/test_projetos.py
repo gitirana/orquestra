@@ -118,9 +118,44 @@ class TesteSeletorDePasta(unittest.TestCase):
 
     @unittest.skipIf(os.name == "nt", "o comando com Tk só é usado fora do Windows")
     def test_usa_o_script_tk_fora_do_windows(self):
-        comando, ambiente = seletor_pasta._comando("/inicio")
+        with mock.patch.object(seletor_pasta.processos, "existe", return_value=False):
+            comando, ambiente = seletor_pasta._comando("/inicio")
         self.assertEqual(comando, [sys.executable, str(seletor_pasta.SCRIPT_TK), "/inicio"])
         self.assertIsNone(ambiente)
+
+    def _comando_linux(self, disponiveis):
+        with mock.patch.object(seletor_pasta.sys, "platform", "linux"), \
+                mock.patch.object(seletor_pasta.os, "name", "posix"), \
+                mock.patch.object(seletor_pasta.processos, "existe", side_effect=lambda nome: nome in disponiveis):
+            return seletor_pasta._comando("/inicio")
+
+    def test_linux_prefere_zenity(self):
+        comando, ambiente = self._comando_linux({"zenity", "kdialog"})
+        self.assertEqual(comando, ["zenity", "--file-selection", "--directory",
+                                   "--title=Escolha a pasta do projeto", "--filename=/inicio/"])
+        self.assertIsNone(ambiente)
+
+    def test_linux_usa_kdialog_sem_zenity(self):
+        comando, _ = self._comando_linux({"kdialog"})
+        self.assertEqual(comando, ["kdialog", "--getexistingdirectory", "/inicio",
+                                   "--title", "Escolha a pasta do projeto"])
+
+    def test_linux_cai_para_tk_sem_zenity_e_kdialog(self):
+        comando, _ = self._comando_linux(set())
+        self.assertEqual(comando, [sys.executable, str(seletor_pasta.SCRIPT_TK), "/inicio"])
+
+    def test_cancelamento_no_zenity_nao_e_erro(self):
+        cancelado = mock.Mock(returncode=1, stdout="", stderr="")
+        with mock.patch.object(seletor_pasta, "_comando", return_value=(["zenity"], None)), \
+                mock.patch.object(seletor_pasta.subprocess, "run", return_value=cancelado):
+            self.assertEqual(seletor_pasta.escolher("/"), {"caminho": ""})
+
+    def test_erro_no_kdialog_levanta_value_error(self):
+        falha = mock.Mock(returncode=1, stdout="", stderr="sem display")
+        with mock.patch.object(seletor_pasta, "_comando", return_value=(["kdialog"], None)), \
+                mock.patch.object(seletor_pasta.subprocess, "run", return_value=falha):
+            with self.assertRaisesRegex(ValueError, "sem display"):
+                seletor_pasta.escolher("/")
 
     def test_pasta_inicial_cai_para_a_do_ultimo_projeto(self):
         pai = Path(tempfile.mkdtemp())
