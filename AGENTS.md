@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Instruções para o Codex e para qualquer agente executor no Orquestra, um painel local que orquestra agentes de IA entre projetos. O coordenador segue o `GEMINI.md`: a proibição de commit, push e PR abaixo não vale para ele.
+Instruções para o Codex e para qualquer agente executor no Orquestra, um painel local que orquestra agentes de IA entre projetos. O coordenador (Claude) segue `docs/arquitetura.md`: a proibição de commit, push e PR abaixo não vale para ele.
 
 - Python 3.10+ só com a biblioteca padrão: não adicione dependências. O front em `web/` é JS puro, sem build.
 - Não escreva comentários no código. Siga o estilo do arquivo que estiver editando: nomes em português, funções curtas.

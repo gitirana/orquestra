@@ -1,5 +1,7 @@
 # Passagem para o Antigravity
 
+Em reserva desde 28/12/2026: o Claude coordena e o Antigravity está fora do fluxo. Use este roteiro só se o autor pedir.
+
 ## Antes de colar o prompt
 
 No app do Antigravity:
