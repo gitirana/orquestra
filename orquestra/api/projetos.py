@@ -1,4 +1,4 @@
-from .. import agentes, cerebro, detector, notas, planos, preparacao, progresso, projetos, resumos, seletor_pasta, tarefas
+from .. import agentes, cerebro, detector, notas, organizacao, planos, progresso, projetos, resumos, seletor_pasta, tarefas
 
 
 def registrar(roteador):
@@ -54,6 +54,28 @@ def registrar(roteador):
     @roteador.rota("GET", r"/api/planos/(\w+)/exportar")
     def exportar_plano(requisicao, identificador):
         return planos.exportar(identificador)
+
+    @roteador.rota("GET", r"/api/planos/(\w+)/organizacao")
+    def obter_organizacao(requisicao, identificador):
+        return organizacao.obter(identificador)
+
+    @roteador.rota("POST", r"/api/planos/(\w+)/organizacao/gerar")
+    def gerar_organizacao(requisicao, identificador):
+        corpo = requisicao.corpo if isinstance(requisicao.corpo, dict) else {}
+        return organizacao.gerar(identificador, bool(corpo.get("forcar")))
+
+    @roteador.rota("PUT", r"/api/planos/(\w+)/organizacao")
+    def atualizar_organizacao(requisicao, identificador):
+        return organizacao.atualizar(identificador, requisicao.corpo)
+
+    @roteador.rota("POST", r"/api/planos/(\w+)/organizacao/simular")
+    def simular_organizacao(requisicao, identificador):
+        return organizacao.simular(identificador)
+
+    @roteador.rota("POST", r"/api/planos/(\w+)/organizacao/sincronizar")
+    def sincronizar_organizacao(requisicao, identificador):
+        corpo = requisicao.corpo if isinstance(requisicao.corpo, dict) else {}
+        return organizacao.sincronizar(identificador, bool(corpo.get("autorizado")), str(corpo.get("destino") or "local"))
 
     @roteador.rota("GET", r"/api/planos/(\w+)/preparacao")
     def obter_preparacao(requisicao, identificador):
