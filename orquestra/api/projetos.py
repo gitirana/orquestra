@@ -1,4 +1,4 @@
-from .. import agentes, cerebro, detector, notas, organizacao, planos, progresso, projetos, resumos, seletor_pasta, tarefas
+from .. import agentes, cerebro, detector, notas, organizacao, planos, preparacao, progresso, projetos, resumos, seletor_pasta, tarefas
 
 
 def registrar(roteador):
@@ -76,6 +76,37 @@ def registrar(roteador):
     def sincronizar_organizacao(requisicao, identificador):
         corpo = requisicao.corpo if isinstance(requisicao.corpo, dict) else {}
         return organizacao.sincronizar(identificador, bool(corpo.get("autorizado")), str(corpo.get("destino") or "local"))
+
+    @roteador.rota("GET", r"/api/planos/(\w+)/preparacao")
+    def obter_preparacao(requisicao, identificador):
+        return preparacao.previa(identificador)
+
+    @roteador.rota("PUT", r"/api/planos/(\w+)/preparacao")
+    def configurar_preparacao(requisicao, identificador):
+        return preparacao.configurar(identificador, requisicao.corpo)
+
+    @roteador.rota("POST", r"/api/planos/(\w+)/preparacao/autorizar")
+    def autorizar_preparacao(requisicao, identificador):
+        corpo = requisicao.corpo if isinstance(requisicao.corpo, dict) else {}
+        return preparacao.autorizar(identificador, corpo.get("escopo"), corpo.get("decisao"))
+
+    @roteador.rota("POST", r"/api/planos/(\w+)/preparacao/local")
+    def preparar_local(requisicao, identificador):
+        corpo = requisicao.corpo if isinstance(requisicao.corpo, dict) else {}
+        return preparacao.executar_local(identificador, corpo.get("request_id"), corpo.get("caminho"), bool(corpo.get("simular")))
+
+    @roteador.rota("POST", r"/api/planos/(\w+)/preparacao/remoto")
+    def preparar_remoto(requisicao, identificador):
+        corpo = requisicao.corpo if isinstance(requisicao.corpo, dict) else {}
+        return preparacao.preparar_remoto(identificador, corpo.get("request_id"), bool(corpo.get("simular_timeout")))
+
+    @roteador.rota("POST", r"/api/planos/(\w+)/preparacao/reconciliar")
+    def reconciliar_remoto(requisicao, identificador):
+        return preparacao.reconciliar_remoto(identificador)
+
+    @roteador.rota("POST", r"/api/planos/(\w+)/preparacao/vincular")
+    def vincular_preparado(requisicao, identificador):
+        return notas.com_secoes(preparacao.vincular_preparado(identificador))
 
     @roteador.rota("POST", "/api/projetos")
     def salvar(requisicao):
