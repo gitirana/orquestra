@@ -249,10 +249,12 @@ def autorizar(plano_id, escopo, decisao):
 
 
 def _pasta_protegida(raiz):
-    if (raiz / "atlas" / "piloto.py").exists():
-        return True
     if raiz == armazenamento.pasta().resolve():
         return True
+    for item in armazenamento.ler_json("pastas_protegidas.json", []):
+        protegida = Path(str(item)).expanduser().resolve()
+        if raiz == protegida or protegida in raiz.parents:
+            return True
     return False
 
 

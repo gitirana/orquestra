@@ -6,7 +6,7 @@ from unittest import mock
 
 import apoio
 
-from orquestra import erros, planos, preparacao, projetos, servidor
+from orquestra import armazenamento, erros, planos, preparacao, projetos, servidor
 from orquestra.api import Requisicao
 
 
@@ -96,15 +96,24 @@ class TestePreparacao(unittest.TestCase):
             res2 = preparacao.executar_local(plano["id"], request_id="exec-1")
             self.assertTrue(res2["idempotente"])
 
-    def test_p09_recusa_pasta_protegida_central(self):
+    def test_p09_recusa_pasta_protegida_configurada(self):
         plano = planos.salvar({"nome": "Protegida"})
+        with tempfile.TemporaryDirectory() as pasta:
+            armazenamento.gravar_json("pastas_protegidas.json", [pasta])
+            preparacao.configurar(plano["id"], {"caminho": pasta})
+            preparacao.autorizar(plano["id"], "escrita_local", "concedida")
+            with self.assertRaises(erros.Conflito):
+                preparacao.executar_local(plano["id"], request_id="prot-1")
+
+    def test_p09_sem_configuracao_nenhuma_pasta_alem_dos_dados_e_protegida(self):
+        plano = planos.salvar({"nome": "Livre"})
         with tempfile.TemporaryDirectory() as pasta:
             (Path(pasta) / "atlas").mkdir()
             (Path(pasta) / "atlas/piloto.py").write_text("# piloto\n", encoding="utf-8")
             preparacao.configurar(plano["id"], {"caminho": pasta})
             preparacao.autorizar(plano["id"], "escrita_local", "concedida")
-            with self.assertRaises(erros.Conflito):
-                preparacao.executar_local(plano["id"], request_id="prot-1")
+            resultado = preparacao.executar_local(plano["id"], request_id="livre-1")
+            self.assertTrue(resultado["criados"])
 
     def test_p10_p11_cenario_l_timeout_reconciliacao_e_vinculacao(self):
         plano = planos.salvar({"nome": "Remoto L"})
