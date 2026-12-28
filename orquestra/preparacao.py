@@ -165,8 +165,14 @@ def _classificar_arquivos(propostos, caminho):
 def _montar_previa(plano, estado):
     propostos = _arquivos_propostos(plano)
     pasta_existe, arquivos = _classificar_arquivos(propostos, estado["caminho"])
+    criados_antes = {c for op in estado["operacoes"] if op.get("tipo") == "local" for c in op.get("criados", [])}
+    for a in arquivos:
+        if a["acao"] == "preservar" and a["caminho"] in criados_antes:
+            a["acao"] = "criado"
+            a["motivo"] = "Criado pela preparação"
     criar = sum(1 for a in arquivos if a["acao"] == "criar")
     preservar = sum(1 for a in arquivos if a["acao"] == "preservar")
+    criados = sum(1 for a in arquivos if a["acao"] == "criado")
     bloqueados = sum(1 for a in arquivos if a["acao"] == "bloqueado")
     pedir_remoto = estado["autorizacoes"]["criar_remoto"] != "negada"
     return {
@@ -186,6 +192,7 @@ def _montar_previa(plano, estado):
         "resumo": {
             "criar": criar,
             "preservar": preservar,
+            "criados": criados,
             "bloqueados": bloqueados,
             "custos": "0 chamadas de IA (preparação determinística)",
             "efeitos_remotos": "Nenhum" if estado["modo"] == "local" else f"GitHub ({estado['visibilidade']})",

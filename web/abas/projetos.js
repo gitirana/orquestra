@@ -65,7 +65,7 @@ const LISTAS_FICHA = [
 
 const ROTULO_DIFF = { igual: "Igual", alterado: "Alterado", adicionado: "Adicionado", removido: "Removido" };
 const MODOS_PREP = [["local", "Só local"], ["github", "Criar no GitHub"], ["vincular", "Vincular existente"]];
-const BADGE_PREP = { criar: "Criar", preservar: "Preservar · colisão", bloqueado: "Bloqueado" };
+const BADGE_PREP = { criar: "Criar", criado: "Criado", preservar: "Preservar · colisão", bloqueado: "Bloqueado" };
 const ROTULO_AUT = { pendente: "Pendente", concedida: "Autorizada", negada: "Negada" };
 
 let busca = "";
@@ -504,6 +504,7 @@ function htmlAbaPreparar(rascunho, prep) {
           <div class="secao-titulo-grupo">
             <h3>Prévia de arquivos</h3>
             <span class="contador-criterios">${prep.resumo?.criar || 0} a criar</span>
+            ${prep.resumo?.criados ? `<span class="contador-criterios">${prep.resumo.criados} criado(s)</span>` : ""}
             <span class="contador-criterios">${prep.resumo?.preservar || 0} preservado(s)</span>
           </div>
           <span class="chip-regra">${esc(prep.resumo?.custos || "0 chamadas de IA")}</span>

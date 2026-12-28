@@ -96,6 +96,18 @@ class TestePreparacao(unittest.TestCase):
             res2 = preparacao.executar_local(plano["id"], request_id="exec-1")
             self.assertTrue(res2["idempotente"])
 
+    def test_arquivos_criados_pela_preparacao_nao_aparecem_como_colisao(self):
+        plano = planos.salvar({"nome": "Recem criado"})
+        with tempfile.TemporaryDirectory() as pasta:
+            preparacao.configurar(plano["id"], {"caminho": pasta})
+            preparacao.autorizar(plano["id"], "escrita_local", "concedida")
+            resultado = preparacao.executar_local(plano["id"], request_id="novo-1")
+            acoes = {a["caminho"]: a["acao"] for a in resultado["previa"]["arquivos"]}
+            for caminho in resultado["criados"]:
+                self.assertEqual(acoes[caminho], "criado")
+            self.assertEqual(resultado["previa"]["resumo"]["criados"], len(resultado["criados"]))
+            self.assertEqual(resultado["previa"]["resumo"]["preservar"], 0)
+
     def test_p09_recusa_pasta_protegida_configurada(self):
         plano = planos.salvar({"nome": "Protegida"})
         with tempfile.TemporaryDirectory() as pasta:
@@ -108,8 +120,8 @@ class TestePreparacao(unittest.TestCase):
     def test_p09_sem_configuracao_nenhuma_pasta_alem_dos_dados_e_protegida(self):
         plano = planos.salvar({"nome": "Livre"})
         with tempfile.TemporaryDirectory() as pasta:
-            (Path(pasta) / "atlas").mkdir()
-            (Path(pasta) / "atlas/piloto.py").write_text("# piloto\n", encoding="utf-8")
+            (Path(pasta) / "projeto-exemplo").mkdir()
+            (Path(pasta) / "projeto-exemplo/piloto.py").write_text("# piloto\n", encoding="utf-8")
             preparacao.configurar(plano["id"], {"caminho": pasta})
             preparacao.autorizar(plano["id"], "escrita_local", "concedida")
             resultado = preparacao.executar_local(plano["id"], request_id="livre-1")
