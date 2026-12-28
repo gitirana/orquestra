@@ -235,8 +235,25 @@ class TesteFila(unittest.TestCase):
         fila.reservar("a", os.getpid(), "tok")
         tarefa = fila.atualizar("a1", estado="bloqueada", dono_pid=os.getpid(), dono_token="tok")
         self.assertEqual((tarefa["dono_pid"], tarefa["dono_token"]), (None, None))
-        tarefa = fila.atualizar("a1", dono_pid=os.getpid(), dono_token="tok")
-        self.assertEqual((tarefa["estado"], tarefa["dono_pid"], tarefa["dono_token"]), ("bloqueada", None, None))
+        with self.assertRaises(erros.Conflito):
+            fila.atualizar("a1", dono_pid=os.getpid(), dono_token="tok")
+        self.assertEqual(fila.obter("a1")["estado"], "bloqueada")
+
+    def test_atualizacao_tardia_com_token_em_tarefa_concluida_levanta_conflito(self):
+        fila.criar("a", "m1", "A1", tarefa_id="a1")
+        fila.reservar("a", os.getpid(), "tok")
+        fila.atualizar("a1", estado="concluida", dono_pid=os.getpid(), dono_token="tok")
+        with self.assertRaises(erros.Conflito):
+            fila.atualizar("a1", titulo="Novo", dono_token="tok")
+        self.assertEqual(fila.obter("a1")["titulo"], "A1")
+
+    def test_reservar_rejeita_projeto_invalido_sem_reconciliar(self):
+        fila.criar("a", "m1", "A1", tarefa_id="a1")
+        fila.reservar("a", os.getpid(), "tok")
+        for projeto in (None, "", "  "):
+            with self.assertRaises(ValueError):
+                fila.reservar(projeto, os.getpid(), "tok2", processo_ativo=morto)
+        self.assertEqual(fila.obter("a1")["estado"], "reservada")
 
     def test_reservar_rejeita_pid_acima_do_limite_e_pid_vivo_falso(self):
         fila.criar("a", "m1", "A1", tarefa_id="a1")

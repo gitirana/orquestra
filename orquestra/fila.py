@@ -178,6 +178,8 @@ def _validar_dono(dono_pid, dono_token):
 
 def _exigir_dono_da_reserva(linha, valores, estado):
     if linha["estado"] not in ATIVOS:
+        if estado not in ATIVOS and valores.get("dono_token") is not None:
+            raise erros.Conflito("Reserva pertence a outro dono.")
         return
     if (valores.get("dono_token") != linha["dono_token"]
             or valores.get("dono_pid", linha["dono_pid"]) != linha["dono_pid"]):
@@ -258,6 +260,7 @@ def _escolher(banco, projeto, tarefa_id):
 
 
 def reservar(projeto, dono_pid, dono_token, tarefa_id=None, processo_ativo=None):
+    _validar_texto("projeto", projeto)
     _validar_dono(dono_pid, dono_token)
     with _banco() as banco:
         banco.execute("BEGIN IMMEDIATE")
