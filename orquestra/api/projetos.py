@@ -1,4 +1,4 @@
-from .. import agentes, cerebro, detector, notas, organizacao, planos, progresso, projetos, resumos, seletor_pasta, tarefas
+from .. import agentes, cerebro, detector, notas, organizacao, planos, preparacao, progresso, projetos, resumos, seletor_pasta, tarefas
 
 
 def registrar(roteador):
