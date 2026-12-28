@@ -1,6 +1,6 @@
 # Orquestra · arquitetura
 
-Versão 1.2 · 28/12/2026. Base: `main` em `a5606a4`, com os PRs 28, 31, 32 e 34 incorporados.
+Versão 1.2 · 28/12/2026. Base: `main` em `ad2c837`, com os PRs 28 a 47 incorporados.
 
 Estados usados: **main** está incorporado, **alvo** ainda não existe.
 
@@ -40,6 +40,8 @@ flowchart LR
 | `detector/`, `projetos.py` | Cadastro e detecção de projetos | main |
 | `github.py`, `gh.py` | Issues, PRs e GitHub Project | main |
 | `cerebro.py`, `notas.py`, `documentacao.py` | Memória por projeto e documentação | main |
+| `planos.py`, `organizacao.py`, `preparacao.py`, aba Projetos | Rascunhos de plano com revisões, marcos e tarefas, preparação local e remota | main |
+| `orientacao.py`, painel de controle local | Projeção em quatro eixos e leitura do estado do fluxo | main |
 | `fila.py`, diário em SQLite | Fila de tarefas por marco, reserva exclusiva e recuperação | main |
 | Revisão supervisionada, correção em worktree, validação pelo Codex | Ciclo de revisão | main |
 | Orçamento, passagem entre executores, integrador, pacote de arquitetura | Limites e entrega por versão | alvo |
