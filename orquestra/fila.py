@@ -13,7 +13,8 @@ ATIVOS = ("reservada", "em_execucao")
 CAMPOS_EDITAVEIS = ("marco", "titulo", "estado", "dono_pid", "dono_token", "branch", "worktree", "commit_base",
                     "commit_atual", "pr", "executor_atual", "autores", "revisor", "revisao_decisao", "motivo",
                     "proxima_acao", "retomar_em", "tentativas")
-CAMPOS_CRIACAO = tuple(campo for campo in CAMPOS_EDITAVEIS if campo not in ("marco", "titulo", "estado"))
+CAMPOS_CRIACAO = tuple(campo for campo in CAMPOS_EDITAVEIS
+                       if campo not in ("marco", "titulo", "estado", "dono_pid", "dono_token"))
 MOTIVO_ENCERRADO = "processo encerrado sem confirmação"
 LIMITE_MOTIVO = 300
 ERROR_ACCESS_DENIED = 5
@@ -51,6 +52,25 @@ def _validar_estado(estado):
         raise ValueError(f"Estado inválido: {estado}")
 
 
+def _numero(valor, tipos):
+    return isinstance(valor, tipos) and not isinstance(valor, bool)
+
+
+NUMERICOS = (
+    ("tentativas", int, 0, False, "tentativas deve ser um inteiro maior ou igual a 0."),
+    ("pr", int, 1, True, "pr deve ser um inteiro positivo."),
+    ("retomar_em", (int, float), 0, True, "retomar_em deve ser um número maior ou igual a 0."),
+)
+
+
+def _validar_numericos(valores):
+    for campo, tipos, minimo, anulavel, mensagem in NUMERICOS:
+        if campo not in valores or (anulavel and valores[campo] is None):
+            continue
+        if not (_numero(valores[campo], tipos) and valores[campo] >= minimo):
+            raise ValueError(mensagem)
+
+
 def _normalizar(campos, permitidos):
     desconhecidos = sorted(set(campos) - set(permitidos))
     if desconhecidos:
@@ -65,6 +85,7 @@ def _normalizar(campos, permitidos):
         valores["autores"] = json.dumps(list(autores))
     if "motivo" in valores:
         valores["motivo"] = _sanitizar(valores["motivo"])
+    _validar_numericos(valores)
     return valores
 
 
@@ -110,6 +131,9 @@ def _pid_vivo_windows(pid):
 
 
 def criar(projeto, marco, titulo, tarefa_id=None, **campos):
+    for nome, valor in (("projeto", projeto), ("marco", marco), ("titulo", titulo)):
+        if not isinstance(valor, str) or not valor.strip():
+            raise ValueError(f"{nome} deve ser um texto não vazio.")
     valores = _normalizar(campos, CAMPOS_CRIACAO)
     tarefa_id = tarefa_id or uuid.uuid4().hex
     agora = time.time()
@@ -118,10 +142,10 @@ def criar(projeto, marco, titulo, tarefa_id=None, **campos):
     colunas = ", ".join(valores)
     marcas = ", ".join("?" for _ in valores)
     with _banco() as banco:
-        try:
-            banco.execute(f"INSERT INTO tarefas_fila ({colunas}) VALUES ({marcas})", tuple(valores.values()))
-        except sqlite3.IntegrityError:
-            raise erros.Conflito("Já existe uma tarefa com este id.") from None
+        banco.execute("BEGIN IMMEDIATE")
+        if banco.execute("SELECT 1 FROM tarefas_fila WHERE id = ?", (tarefa_id,)).fetchone():
+            raise erros.Conflito("Já existe uma tarefa com este id.")
+        banco.execute(f"INSERT INTO tarefas_fila ({colunas}) VALUES ({marcas})", tuple(valores.values()))
         return _tarefa(_buscar(banco, tarefa_id))
 
 
@@ -145,6 +169,19 @@ def _validar_dono(dono_pid, dono_token):
         raise ValueError("dono_token deve ser um texto não vazio.")
 
 
+def _exigir_dono_da_reserva(linha, valores, estado):
+    if linha["estado"] not in ATIVOS:
+        return
+    if estado in ATIVOS:
+        mudou = (valores.get("dono_pid", linha["dono_pid"]) != linha["dono_pid"]
+                 or valores.get("dono_token", linha["dono_token"]) != linha["dono_token"])
+        invalido = bool({"dono_pid", "dono_token"} & set(valores)) and mudou
+    else:
+        invalido = valores.get("dono_token") != linha["dono_token"]
+    if invalido:
+        raise erros.Conflito("Reserva pertence a outro dono.")
+
+
 def atualizar(tarefa_id, **campos):
     valores = _normalizar(campos, CAMPOS_EDITAVEIS)
     with _banco() as banco:
@@ -152,14 +189,11 @@ def atualizar(tarefa_id, **campos):
         linha = _buscar(banco, tarefa_id)
         if valores:
             estado = valores.get("estado", linha["estado"])
+            _exigir_dono_da_reserva(linha, valores, estado)
             if estado in ATIVOS:
                 if {"estado", "dono_pid", "dono_token"} & set(valores):
                     _validar_dono(valores.get("dono_pid", linha["dono_pid"]),
                                   valores.get("dono_token", linha["dono_token"]))
-                    if linha["estado"] in ATIVOS and (
-                            valores.get("dono_pid", linha["dono_pid"]) != linha["dono_pid"]
-                            or valores.get("dono_token", linha["dono_token"]) != linha["dono_token"]):
-                        raise erros.Conflito("Reserva pertence a outro dono.")
                     if banco.execute("SELECT 1 FROM tarefas_fila WHERE projeto = ? AND id != ? AND estado IN (?, ?)",
                                      (linha["projeto"], tarefa_id, *ATIVOS)).fetchone():
                         raise erros.Conflito("O projeto já tem uma tarefa reservada ou em execução.")
@@ -177,7 +211,7 @@ def liberar(tarefa_id, estado="pronta", motivo="", dono_token=None):
     with _banco() as banco:
         banco.execute("BEGIN IMMEDIATE")
         linha = _buscar(banco, tarefa_id)
-        if dono_token is not None and linha["dono_token"] != dono_token:
+        if linha["estado"] in ATIVOS and dono_token != linha["dono_token"]:
             raise erros.Conflito("Reserva pertence a outro dono.")
         _gravar(banco, tarefa_id, {"estado": estado, "motivo": _sanitizar(motivo),
                                    "dono_pid": None, "dono_token": None})

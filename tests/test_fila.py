@@ -1,4 +1,5 @@
 import os
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -82,7 +83,7 @@ class TesteFila(unittest.TestCase):
         with self.assertRaises(erros.NaoEncontrado):
             fila.reservar("a", os.getpid(), "tok", tarefa_id="x")
         fila.reservar("a", os.getpid(), "tok", tarefa_id="a1")
-        fila.liberar("a1", "concluida")
+        fila.liberar("a1", "concluida", dono_token="tok")
         with self.assertRaises(erros.Conflito):
             fila.reservar("a", os.getpid(), "tok", tarefa_id="a1")
 
@@ -106,7 +107,7 @@ class TesteFila(unittest.TestCase):
     def test_liberar_devolve_tarefa_sem_dono(self):
         fila.criar("a", "m1", "A1", tarefa_id="a1")
         fila.reservar("a", os.getpid(), "tok")
-        tarefa = fila.liberar("a1", motivo="  sem\n cota  ")
+        tarefa = fila.liberar("a1", motivo="  sem\n cota  ", dono_token="tok")
         self.assertEqual((tarefa["estado"], tarefa["dono_pid"], tarefa["dono_token"], tarefa["motivo"]),
                          ("pronta", None, None, "sem cota"))
         self.assertEqual(fila.reservar("a", os.getpid(), "novo")["tentativas"], 2)
@@ -216,7 +217,7 @@ class TesteFila(unittest.TestCase):
     def test_atualizar_para_fora_de_ativos_limpa_dono(self):
         fila.criar("a", "m1", "A1", tarefa_id="a1")
         fila.reservar("a", os.getpid(), "tok")
-        tarefa = fila.atualizar("a1", estado="bloqueada")
+        tarefa = fila.atualizar("a1", estado="bloqueada", dono_token="tok")
         self.assertEqual((tarefa["estado"], tarefa["dono_pid"], tarefa["dono_token"]), ("bloqueada", None, None))
 
     def test_atualizar_rejeita_troca_de_dono_em_tarefa_ativa(self):
@@ -280,6 +281,58 @@ class TesteFila(unittest.TestCase):
             with self.assertRaises(ValueError):
                 fila.reservar("a", os.getpid(), token)
         self.assertEqual(fila.obter("a1")["estado"], "pronta")
+
+    def test_criar_rejeita_dono(self):
+        for campo, valor in (("dono_pid", os.getpid()), ("dono_token", "tok")):
+            with self.assertRaises(ValueError):
+                fila.criar("a", "m1", "A1", **{campo: valor})
+        self.assertEqual(fila.listar(), [])
+
+    def test_validacao_de_tentativas_pr_e_retomar_em(self):
+        invalidos = (("tentativas", -1), ("tentativas", True), ("tentativas", 1.5), ("tentativas", "1"),
+                     ("pr", 0), ("pr", True), ("pr", "7"), ("pr", 1.5),
+                     ("retomar_em", -1), ("retomar_em", True), ("retomar_em", "x"))
+        fila.criar("a", "m1", "A1", tarefa_id="a1")
+        for campo, valor in invalidos:
+            with self.assertRaises(ValueError):
+                fila.atualizar("a1", **{campo: valor})
+            with self.assertRaises(ValueError):
+                fila.criar("a", "m1", "Outra", **{campo: valor})
+        tarefa = fila.atualizar("a1", tentativas=0, pr=None, retomar_em=0)
+        self.assertEqual((tarefa["tentativas"], tarefa["pr"], tarefa["retomar_em"]), (0, None, 0))
+        tarefa = fila.atualizar("a1", tentativas=2, pr=5, retomar_em=1.5)
+        self.assertEqual((tarefa["tentativas"], tarefa["pr"], tarefa["retomar_em"]), (2, 5, 1.5))
+
+    def test_criar_valida_textos_obrigatorios(self):
+        for argumentos in (("", "m", "t"), ("a", "", "t"), ("a", "m", ""), (None, "m", "t"),
+                           ("a", 1, "t"), ("a", "m", "  ")):
+            with self.assertRaises(ValueError):
+                fila.criar(*argumentos)
+        self.assertEqual(fila.listar(), [])
+
+    def test_criar_so_converte_conflito_de_id(self):
+        fila.criar("a", "m1", "A1", tarefa_id="t1")
+        with self.assertRaises(erros.Conflito):
+            fila.criar("a", "m1", "A2", tarefa_id="t1")
+        with self.assertRaises(sqlite3.Error):
+            fila.criar("a", "m1", "A2", tarefa_id=object())
+
+    def test_atualizar_saida_de_ativo_exige_dono_token(self):
+        fila.criar("a", "m1", "A1", tarefa_id="a1")
+        fila.reservar("a", os.getpid(), "tok")
+        for token in (None, "outro"):
+            with self.assertRaises(erros.Conflito):
+                fila.atualizar("a1", estado="bloqueada", dono_token=token)
+        tarefa = fila.obter("a1")
+        self.assertEqual((tarefa["estado"], tarefa["dono_token"]), ("reservada", "tok"))
+
+    def test_liberar_ativo_exige_dono_token(self):
+        fila.criar("a", "m1", "A1", tarefa_id="a1")
+        fila.reservar("a", os.getpid(), "tok")
+        for token in (None, "outro"):
+            with self.assertRaises(erros.Conflito):
+                fila.liberar("a1", dono_token=token)
+        self.assertEqual(fila.obter("a1")["estado"], "reservada")
 
 
 if __name__ == "__main__":
