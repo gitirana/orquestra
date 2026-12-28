@@ -146,7 +146,7 @@ function htmlFerramentas() {
     <div class="fluxo-ferramentas">
       <div class="botoes">${opcao("mapa", "fluxo", "Mapa")}${opcao("lista", "lista", "Lista")}</div>
       <div class="botoes acompanhar"><label class="busca">${icone("issues", 16)}<input id="alvo-fluxo" aria-label="Issue acompanhada" placeholder="Acompanhar a issue nº" value="${esc(estado.alvoFluxo)}"></label><button data-acao="acompanhar-alvo">Acompanhar</button></div>
-      ${visao === "mapa" ? `<button type="button" class="organizar" data-acao="mapa-organizar">Organizar cards</button>` : ""}
+      ${visao === "mapa" ? `<div class="botoes" style="margin-left:auto"><button type="button" class="opcao" data-acao="alternar-colunas-fluxo" aria-pressed="${estado.colunasFluxo}">${icone("lista", 16)}3ª coluna</button><button type="button" class="organizar" data-acao="mapa-organizar">Organizar cards</button></div>` : ""}
     </div>`;
 }
 
@@ -162,9 +162,24 @@ const ACOES_DO_MAPA = {
 
 function montarVisao() {
   $("#conteudo").innerHTML = visao === "mapa"
-    ? `${htmlFerramentas()}<div class="fluxo-mapa"><div id="area-mapa"></div><section class="detalhe" id="detalhe" aria-label="Detalhe da ação"></section></div>`
+    ? `${htmlFerramentas()}<div class="fluxo-mapa"><aside class="lista-fluxo-lateral" id="lista-fluxo-lateral" aria-label="Etapas do fluxo" ${estado.colunasFluxo ? "" : "hidden"}></aside><div id="area-mapa"></div><section class="detalhe" id="detalhe" aria-label="Detalhe da ação"></section></div>`
     : `${htmlFerramentas()}<div class="duas-colunas largas"><section class="lista" aria-label="Ações do fluxo"><div id="lista-fases"></div></section><section class="detalhe" id="detalhe" aria-label="Detalhe da ação"></section></div>`;
   if (visao === "mapa") montarMapa($("#area-mapa"), ACOES_DO_MAPA);
+}
+
+function desenharVisao(fases) {
+  if (visao !== "mapa") {
+    trocar($("#lista-fases"), fases.map(linhaFase).join(""));
+    return;
+  }
+  const lateral = $("#lista-fluxo-lateral");
+  if (lateral) {
+    lateral.hidden = !estado.colunasFluxo;
+    if (estado.colunasFluxo) trocar(lateral, fases.map(linhaFase).join(""));
+  }
+  const btnCol = $(`[data-acao="alternar-colunas-fluxo"]`);
+  if (btnCol) btnCol.setAttribute("aria-pressed", String(estado.colunasFluxo));
+  desenharMapa();
 }
 
 export function renderFluxo() {
@@ -180,8 +195,7 @@ export function renderFluxo() {
   const fase = faseDoFluxo(estado.faseAberta);
   const detalhe = $("#detalhe");
   detalhe.classList.toggle("aberto", Boolean(fase) && estado.detalheAberto);
-  if (visao === "mapa") desenharMapa();
-  else trocar($("#lista-fases"), f.fases.map(linhaFase).join(""));
+  desenharVisao(f.fases);
   if (fase) trocar(detalhe, detalheFase(fase));
 }
 
@@ -286,6 +300,11 @@ export const ACOES_FLUXO = {
       montarVisao();
       renderFluxo();
     }
+  },
+  "alternar-colunas-fluxo": () => {
+    estado.colunasFluxo = !estado.colunasFluxo;
+    renderFluxo();
+    if (visao === "mapa") enquadrar();
   },
   "mapa-zoom": (d) => mudarZoom(Number(d.fator)),
   "mapa-enquadrar": () => enquadrar(),

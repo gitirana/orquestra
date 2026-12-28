@@ -5,6 +5,9 @@ function estadoDoProjeto() {
   return {
     fluxo: null,
     orientacao: null,
+    visaoCentral: null,
+    etapaAberta: null,
+    desconectado: false,
     sessao: {},
     execucoes: [],
     cursor: 0,
@@ -33,9 +36,22 @@ function estadoDoProjeto() {
 
 export const estado = {
   projetos: [],
+  rascunhos: [],
+  perfis: [],
   agentes: {},
   tarefas: {},
   atual: null,
+  rascunhoAberto: null,
+  abaPlanejador: "entrevista",
+  comparacaoPlano: null,
+  exportacaoPlano: null,
+  preparacaoPlano: null,
+  organizacaoPlano: null,
+  erroCicloPlano: null,
+  autorizarSincIssues: false,
+  resultadoSincPlano: null,
+  lateralRecolhida: false,
+  colunasFluxo: false,
   aba: "central",
   ...estadoDoProjeto(),
 };
