@@ -1,12 +1,14 @@
 # Orquestra · arquitetura
 
-Versão 1.1 · 27/12/2026. Base: `main` em `6b2ce75`, mais o [PR 28](https://github.com/gitirana/orquestra/pull/28), ainda aberto.
+Versão 1.2 · 28/12/2026. Base: `main` em `a5606a4`, com os PRs 28, 31, 32 e 34 incorporados.
 
-Estados usados: **main** está incorporado, **PR 28** está implementado e não incorporado, **alvo** ainda não existe.
+Estados usados: **main** está incorporado, **alvo** ainda não existe.
 
 ## 1. O que é
 
 Coordenador local de projetos conduzidos por agentes de IA. A pessoa define a versão e os limites de autonomia, experimenta a entrega e aponta ajustes. Quando um executor atinge o limite de uso, outro continua com as mesmas decisões, arquivos e critérios. Um projeto coordenado continua funcionando com o Orquestra desligado.
+
+A direção de 28/12 é que o Orquestra seja a Central de Trabalho do autor: uma IDE pessoal, de um só usuário, que concentra o processo de desenvolvimento inteiro, da definição da arquitetura à revisão da implementação. Uma decisão de arquitetura aprovada vira um pacote versionado, o Orquestra prepara as tarefas, escolhe o executor pelo custo e pelo risco, roda testes e revisão e entrega o PR para o autor mesclar. A aprovação do desenho, a autorização de implementar e a autorização de publicar são três coisas separadas. A interface segue Projetos à esquerda, conversa e trabalho no centro, revisão, arquivos e terminal à direita. O repositório é público: ele recebe só funcionalidades genéricas, e a configuração pessoal fica em armazenamento privado.
 
 ## 2. Princípios
 
@@ -38,22 +40,26 @@ flowchart LR
 | `detector/`, `projetos.py` | Cadastro e detecção de projetos | main |
 | `github.py`, `gh.py` | Issues, PRs e GitHub Project | main |
 | `cerebro.py`, `notas.py`, `documentacao.py` | Memória por projeto e documentação | main |
-| Diário em SQLite, fila e orçamento | Recuperação e limites | PR 28 |
-| Revisão supervisionada, correção em worktree, validação pelo Codex | Ciclo de revisão | PR 28 |
+| `fila.py`, diário em SQLite | Fila de tarefas por marco, reserva exclusiva e recuperação | main |
+| Revisão supervisionada, correção em worktree, validação pelo Codex | Ciclo de revisão | main |
+| Orçamento, passagem entre executores, integrador, pacote de arquitetura | Limites e entrega por versão | alvo |
 
 ## 4. Papéis
 
 | Quem | Faz | Não faz |
 | --- | --- | --- |
-| Antigravity (coordenador) | Lê a fila, reserva uma tarefa, chama um executor, confere testes e revisão, abre o PR e integra quando as travas passam | Não escreve código |
-| Claude Code (executor ou revisor) | Implementa ou revisa | Não integra, não delega, não faz commit |
-| Codex CLI (executor ou revisor) | Implementa ou revisa | Não integra, não faz commit |
+| Claude (coordenador) | Lê a fila, reserva uma tarefa, escolhe o executor, confere testes e revisão, abre o PR e integra quando a seção 6 permite. Usa o Opus só para arquitetura e decisão difícil e o Sonnet no resto | Não integra PR que toca nas travas. Não publica nem gasta sem o autor |
+| Claude Code (executor ou revisor) | Implementa no repositório ou revisa | Não integra e não delega |
+| Codex CLI (executor ou revisor) | Implementa ou revisa | Não integra e não faz commit |
+| Antigravity | Fora do fluxo por enquanto. Se voltar, atua como redator e revisor somente leitura | Não coordena e não edita arquivos |
 | Orquestra | Guarda fila, histórico e travas | Não decide escopo |
-| Autor | Testa cada grande marco, libera o seguinte, publica, compra e cuida das chaves | |
+| Autor | Testa cada grande marco, libera o seguinte, mescla o que toca nas travas, publica, compra e cuida das chaves | |
 
-Quem escreveu nunca revisa. Se o Claude escreveu, o Codex revisa. Se o Codex escreveu, o Claude revisa. Se os dois escreveram, o Gemini revisa em uma conversa nova, somente leitura, o que só é possível porque o coordenador não programa.
+Quem escreveu nunca revisa. Se o Claude escreveu, o Codex revisa. Se o Codex escreveu, o Claude revisa em uma sessão nova. Se os dois escreveram, o revisor é o Antigravity somente leitura, quando estiver ativo, ou o próprio autor.
 
-O roteiro de passagem está em [antigravity.md](antigravity.md).
+O código é escrito no Claude Code. O coordenador acompanha as tarefas pelas conversas do projeto, e o roteiro de passagem do Antigravity fica como reserva.
+
+O roteiro de passagem para o Antigravity, hoje em reserva, está em [antigravity.md](antigravity.md).
 
 ## 4.1 Revisão supervisionada
 
@@ -77,14 +83,16 @@ O comportamento desejado está em [continuidade.md](continuidade.md). As lacunas
 | --- | --- |
 | Executor ausente é tratado como falta de cota (`motor/executores.py`) | Separar instalação, autenticação, cota e erro da aplicação |
 | Qualquer saída com `429` pode virar falta de cota (`motor/cota.py`) | Só o limite confirmado da própria CLI troca de executor |
-| Execução vale por chamada | Fila por versão, com reserva exclusiva e retomada |
+| Fila e reserva existem (`fila.py`), mas a passagem entre executores não | Passagem com verificação do trabalho parcial e espera por cota |
 | Delegação pode concluir o PR | Integrador separado, preso ao commit revisado |
 
 ## 6. Merge automático
 
 Vale só para o repositório do Orquestra. Os demais projetos seguem com merge manual até decisão do autor.
 
-Um PR só é integrado quando tudo abaixo é verdadeiro para o mesmo commit:
+Regra provisória até o marco 3: o coordenador pode mesclar um PR do Orquestra quando a revisão independente aprovar e todas as verificações do GitHub estiverem verdes, desde que o diff não toque nas travas do item 6. Se a revisão achar algo bloqueante, ou a mudança sair do repositório, o autor decide.
+
+Alvo, a ser imposto em código pelo integrador: um PR só é integrado quando tudo abaixo é verdadeiro para o mesmo commit:
 
 1. Nasceu de uma tarefa da fila, no próprio repositório, contra `main`, fora de rascunho.
 2. `python -m unittest discover tests` passou na máquina local.
@@ -100,7 +108,7 @@ Commit novo invalida testes e revisão.
 
 | Trava | Situação |
 | --- | --- |
-| Fila persistente e reserva exclusiva | Não existe |
+| Fila persistente e reserva exclusiva | Existe na main (`fila.py`), ainda sem uso pelo coordenador |
 | Integrador que confere os sete itens em código | Não existe. Até o marco 3, são instruções que o coordenador segue |
 | Lista de autores por tarefa e conferência de revisor diferente | Não existe |
 | Fila que só anda com o painel aberto | Não existe. Até o marco 2, o coordenador confere `http://127.0.0.1:8765` antes de cada tarefa |
@@ -113,7 +121,7 @@ Um marco só começa depois do ok do autor no anterior. Cada linha é um PR pequ
 
 | Marco | Entregas | Teste do autor |
 | --- | --- | --- |
-| 1 · Base confiável | Trocar `codex exec --full-auto`, que a CLI não aceita mais, por `--sandbox workspace-write` (integrado pelo autor, porque toca em `scripts/ia/`). Separar CLI ausente, autenticação, cota e erro da aplicação. Testar e incorporar o PR 28 (integrado pelo autor) | Abrir o painel, rodar uma revisão supervisionada e conferir que CLI ausente não troca de agente |
+| 1 · Base confiável | Trocar `codex exec --full-auto`, que a CLI não aceita mais, por `--sandbox workspace-write` (integrado pelo autor, porque toca em `scripts/ia/`). Separar CLI ausente, autenticação, cota e erro da aplicação. Testar e incorporar o PR 28 (integrado). Os PRs 31 e 32 já entraram | Abrir o painel, rodar uma revisão supervisionada e conferir que CLI ausente não troca de agente |
 | 2 · Fila e travas | Fila por marco sobre o diário do PR 28, reserva exclusiva, passagem entre executores, espera por cota, parada com o painel fechado | Fechar e reabrir no meio de uma tarefa, sem duplicar nada |
 | 3 · Integrador | Os sete itens da seção 6 em código, desligado por padrão e ligado só no Orquestra | Um PR válido integra, um com revisão ausente, commit novo ou teste vermelho não integra |
 | 4 · Segundo projeto | Cadastrar outro projeto com as mesmas travas | Conduzir uma tarefa fictícia. Ligar o merge automático nele é nova decisão |
@@ -139,5 +147,11 @@ Falta: guardar a evidência visual por tarefa e reservar o arquivo binário para
 ## 9. Decisões de 27/12/2026
 
 1. Merge automático no Orquestra desde já, com teste do autor ao fim de cada grande marco.
-2. Quem escreveu não revisa. O Antigravity não programa enquanto coordena.
+2. Quem escreveu não revisa.
 3. Na primeira versão a fila só anda com o Orquestra aberto no notebook, sem serviço em segundo plano.
+
+## 10. Decisões de 28/12/2026
+
+1. O Claude volta a coordenar. O código é feito no Claude Code. O Antigravity sai do fluxo por enquanto.
+2. Até o marco 3, vale a regra provisória de merge da seção 6: revisão aprovada e verificações verdes, fora das travas.
+3. O objetivo é a Central de Trabalho descrita na seção 1. Pacote de arquitetura versionado, política de delegação por capacidade e custo e a ponte com o ambiente de conversa entram como marcos novos, a detalhar com o autor.

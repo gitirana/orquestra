@@ -1,6 +1,6 @@
 # Workflow de IA do Orquestra
 
-O Claude (Opus) é o agente principal. A cada pedido ele decide se faz sozinho ou delega uma parte simples a um executor mais barato, confere o resultado e diz em uma linha a quem delegou.
+O Claude é o agente principal e o coordenador (Opus só em arquitetura e decisão difícil, Sonnet no resto). A cada pedido ele decide se faz sozinho ou delega uma parte simples a um executor mais barato, confere o resultado e diz em uma linha a quem delegou.
 
 ## Quem faz o quê
 
@@ -35,7 +35,7 @@ python scripts/ia/fluxo.py uso
 
 - Fallback: o executor seguinte só entra quando a saída tem sinal de cota (`quota`, `rate limit`, `429`...). Outro erro para a cadeia.
 - Registro: `.ai/logs/fluxo.jsonl` (ação, executor, status, segundos). Saídas em `.ai/texto/` e `.ai/revisao/`. A pasta `.ai/` fica fora do git.
-- Como redator, o Antigravity roda sem pedir permissão; o `GEMINI.md` proíbe editar arquivos, e o Opus confere o `git status` depois. Como coordenador, segue [antigravity.md](antigravity.md).
+- Como redator, o Antigravity roda sem pedir permissão; o `GEMINI.md` proíbe editar arquivos, e o Opus confere o `git status` depois. Fora do fluxo por enquanto; o roteiro de reserva está em [antigravity.md](antigravity.md).
 
 ## Arquivos
 

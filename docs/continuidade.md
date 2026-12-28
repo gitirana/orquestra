@@ -17,7 +17,7 @@ A primeira validação é o uso pessoal com ferramentas já disponíveis. Medir 
 | [Detecção](../orquestra/motor/cota.py) procura padrões em texto e [executor](../orquestra/motor/executores.py) pode classificar comando ausente como SemCota | Distinguir quota do provedor, autenticação, indisponibilidade, erro de instalação e erro da aplicação |
 | Ações delegadas podem incluir conclusão de PR | Integrador separado, restrito à revisão exata e às regras da branch |
 
-O [PR 28](https://github.com/gitirana/orquestra/pull/28) estava aberto durante o levantamento. Ele propõe linha do tempo, mapa de fluxo editável, histórico, revisão supervisionada e recuperação de execuções sem confirmação. Antes de implementar, reconciliar a versão incorporada. Recuperar um registro pendente exige verificar se outro processo ainda trabalha nele.
+O [PR 28](https://github.com/gitirana/orquestra/pull/28), já incorporado, trouxe linha do tempo, mapa de fluxo editável, histórico, revisão supervisionada e recuperação de execuções sem confirmação. Recuperar um registro pendente exige verificar se outro processo ainda trabalha nele.
 
 ## Fonte de verdade e passagem de trabalho
 

@@ -2,9 +2,9 @@
 
 Instruções para o Antigravity no Orquestra, um painel local em Python que orquestra agentes de IA entre projetos. O papel vem do pedido.
 
-## Coordenador
+## Papel atual
 
-Quando o pedido mandar seguir o `docs/antigravity.md`, você é o coordenador. Você não escreve código: distribui, confere, abre o PR e integra dentro das travas de `docs/arquitetura.md`.
+O Antigravity está fora do fluxo por enquanto. O coordenador do Orquestra é o Claude, conforme `docs/arquitetura.md`. Se o autor pedir o contrário, o roteiro de reserva está em `docs/antigravity.md`.
 
 ## Redator
 
