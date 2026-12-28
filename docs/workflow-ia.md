@@ -9,7 +9,7 @@ O Claude é o agente principal e o coordenador (Opus só em arquitetura e decis�
 | Decisão, arquitetura, bug difícil, código que exige julgamento, pedido ambíguo | Opus |
 | Localizar código | subagente `explorador` (Haiku) |
 | Rodar testes | subagente `verificador` (Haiku) |
-| Commit, PR, changelog, README, notas | Antigravity → `redator` (Haiku) |
+| Commit, PR, changelog, README, notas | `redator` (Haiku; Antigravity fora do fluxo) |
 | Revisão do diff antes de mostrar ao autor | Codex só leitura → Sonnet só leitura |
 | Ajuste pequeno e totalmente especificado | Codex → Sonnet |
 

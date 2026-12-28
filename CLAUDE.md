@@ -22,7 +22,7 @@ O Opus é o agente principal e decide sozinho, a cada pedido, se delega. As dele
 | Decisão, arquitetura, bug difícil, código que exige julgamento, pedido ambíguo | Opus (não delega) | |
 | Localizar código ("onde está", "quem usa") | subagente `explorador` | Agent |
 | Rodar teste | subagente `verificador` | Agent |
-| Texto: commit, PR, changelog, README, notas | Antigravity → `redator` | `fluxo.py commit`, `pr <base>`, `texto "<pedido>"` |
+| Texto: commit, PR, changelog, README, notas | `redator` (Antigravity fora do fluxo por enquanto) | `fluxo.py commit`, `pr <base>`, `texto "<pedido>"` |
 | Revisão do diff antes de mostrar ao autor | Codex só leitura → Sonnet só leitura | `fluxo.py revisar` |
 | Ajuste pequeno e totalmente especificado (renomear, texto, aviso) | Codex → Sonnet | `fluxo.py pequena "<descrição>"` |
 
