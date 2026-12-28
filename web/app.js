@@ -1,3 +1,4 @@
+import { ABA_PROJETOS, ACOES_PROJETOS, aoFiltrarProjetos } from "./abas/projetos.js";
 import { ABA_CENTRAL, ACOES_CENTRAL, buscarNaFila } from "./abas/central.js";
 import { aplicarTema } from "./nucleo/tema.js";
 import { tentar } from "./nucleo/aviso.js";
@@ -22,6 +23,7 @@ import { ACOES_PROJETO } from "./dialogos/projeto.js";
 const INTERVALO_ACOMPANHAMENTO = 1500;
 
 const ACOES = {
+  ...ACOES_PROJETOS,
   ...ACOES_CENTRAL,
   ...ACOES_NAVEGACAO,
   ...ACOES_DIALOGO,
@@ -50,13 +52,14 @@ function aoClicar(evento) {
   tentar(acao)(alvo.dataset, alvo);
 }
 
-configurarAbas([ABA_CENTRAL, ABA_ISSUES, ABA_PRS, ABA_FLUXO, ABA_CEREBRO, ABA_DOCUMENTACAO, ABA_USO]);
+configurarAbas([ABA_PROJETOS, ABA_CENTRAL, ABA_ISSUES, ABA_PRS, ABA_FLUXO, ABA_CEREBRO, ABA_DOCUMENTACAO, ABA_USO]);
 aplicarTema();
 
 document.addEventListener("click", aoClicar);
 document.addEventListener("click", aoClicarFora);
 document.addEventListener("keydown", aoTeclarMenu);
 document.addEventListener("input", aoFiltrarIssues);
+document.addEventListener("input", aoFiltrarProjetos);
 document.addEventListener("input", buscarNaFila);
 document.addEventListener("input", aoFiltrarCerebro);
 document.addEventListener("input", aoFiltrarDocumentacao);
