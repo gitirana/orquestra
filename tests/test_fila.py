@@ -4,7 +4,7 @@ import sys
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import apoio
 
@@ -122,7 +122,8 @@ class TesteFila(unittest.TestCase):
 
     def test_atualizar_valida_campos_e_estado(self):
         fila.criar("a", "m1", "A1", tarefa_id="a1")
-        tarefa = fila.atualizar("a1", estado="em_execucao", branch="feat/x", pr=7, autores=["codex", "sonnet"])
+        tarefa = fila.atualizar("a1", estado="em_execucao", dono_pid=os.getpid(), dono_token="tok",
+                                branch="feat/x", pr=7, autores=["codex", "sonnet"])
         self.assertEqual((tarefa["estado"], tarefa["branch"], tarefa["pr"], tarefa["autores"]),
                          ("em_execucao", "feat/x", 7, ["codex", "sonnet"]))
         with self.assertRaises(ValueError):
@@ -190,6 +191,70 @@ class TesteFila(unittest.TestCase):
         fila.reservar("b", os.getpid(), "y")
         self.assertEqual([t["id"] for t in fila.reconciliar()], ["a1"])
         self.assertEqual(fila.obter("b1")["estado"], "reservada")
+
+    def test_atualizar_bloqueia_segundo_ativo_no_projeto(self):
+        fila.criar("a", "m1", "A1", tarefa_id="a1")
+        fila.criar("a", "m1", "A2", tarefa_id="a2")
+        fila.reservar("a", os.getpid(), "tok")
+        with self.assertRaises(erros.Conflito):
+            fila.atualizar("a2", estado="em_execucao", dono_pid=os.getpid(), dono_token="outro")
+        self.assertEqual(fila.obter("a2")["estado"], "pronta")
+
+    def test_atualizar_ativo_exige_dono_valido(self):
+        fila.criar("a", "m1", "A1", tarefa_id="a1")
+        with self.assertRaises(ValueError):
+            fila.atualizar("a1", estado="reservada")
+        with self.assertRaises(ValueError):
+            fila.atualizar("a1", estado="reservada", dono_pid=True, dono_token="tok")
+        with self.assertRaises(ValueError):
+            fila.atualizar("a1", estado="reservada", dono_pid=os.getpid(), dono_token="")
+        self.assertEqual(fila.obter("a1")["estado"], "pronta")
+        fila.reservar("a", os.getpid(), "tok")
+        with self.assertRaises(ValueError):
+            fila.atualizar("a1", dono_pid=0)
+
+    def test_atualizar_para_fora_de_ativos_limpa_dono(self):
+        fila.criar("a", "m1", "A1", tarefa_id="a1")
+        fila.reservar("a", os.getpid(), "tok")
+        tarefa = fila.atualizar("a1", estado="bloqueada")
+        self.assertEqual((tarefa["estado"], tarefa["dono_pid"], tarefa["dono_token"]), ("bloqueada", None, None))
+
+    def test_liberar_rejeita_dono_token_divergente(self):
+        fila.criar("a", "m1", "A1", tarefa_id="a1")
+        fila.reservar("a", os.getpid(), "tok")
+        with self.assertRaises(erros.Conflito):
+            fila.liberar("a1", dono_token="outro")
+        self.assertEqual(fila.obter("a1")["estado"], "reservada")
+        self.assertEqual(fila.liberar("a1", dono_token="tok")["estado"], "pronta")
+
+    def test_pid_vivo_windows_acesso_negado_conta_como_vivo(self):
+        kernel = MagicMock()
+        kernel.OpenProcess.return_value = 0
+        fake = MagicMock(WinDLL=MagicMock(return_value=kernel))
+        for erro, esperado in ((5, True), (87, False)):
+            fake.get_last_error.return_value = erro
+            with patch.dict(sys.modules, {"ctypes": fake}):
+                self.assertIs(fila._pid_vivo_windows(123), esperado)
+        fake.WinDLL.assert_called_with("kernel32", use_last_error=True)
+
+    def test_reservar_explicita_com_dono_morto_e_trabalho_persiste_bloqueio(self):
+        fila.criar("a", "m1", "A1", tarefa_id="a1")
+        fila.reservar("a", 1, "velho", processo_ativo=vivo)
+        fila.atualizar("a1", worktree="/tmp/x")
+        with self.assertRaises(erros.Conflito):
+            fila.reservar("a", os.getpid(), "novo", tarefa_id="a1", processo_ativo=morto)
+        tarefa = fila.obter("a1")
+        self.assertEqual((tarefa["estado"], tarefa["dono_pid"], tarefa["dono_token"]), ("bloqueada", None, None))
+
+    def test_reservar_rejeita_dono_invalido(self):
+        fila.criar("a", "m1", "A1", tarefa_id="a1")
+        for pid in (None, 0, -1, True):
+            with self.assertRaises(ValueError):
+                fila.reservar("a", pid, "tok")
+        for token in ("", None):
+            with self.assertRaises(ValueError):
+                fila.reservar("a", os.getpid(), token)
+        self.assertEqual(fila.obter("a1")["estado"], "pronta")
 
 
 if __name__ == "__main__":

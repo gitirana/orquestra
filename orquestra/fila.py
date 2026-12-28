@@ -16,6 +16,7 @@ CAMPOS_EDITAVEIS = ("marco", "titulo", "estado", "dono_pid", "dono_token", "bran
 CAMPOS_CRIACAO = tuple(campo for campo in CAMPOS_EDITAVEIS if campo not in ("marco", "titulo", "estado"))
 MOTIVO_ENCERRADO = "processo encerrado sem confirmação"
 LIMITE_MOTIVO = 300
+ERROR_ACCESS_DENIED = 5
 
 
 @contextmanager
@@ -96,10 +97,10 @@ def pid_vivo(pid):
 def _pid_vivo_windows(pid):
     import ctypes
 
-    kernel = ctypes.windll.kernel32
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     processo = kernel.OpenProcess(0x1000, False, pid)
     if not processo:
-        return False
+        return ctypes.get_last_error() == ERROR_ACCESS_DENIED
     try:
         codigo = ctypes.c_ulong()
         return bool(kernel.GetExitCodeProcess(processo, ctypes.byref(codigo))) and codigo.value == 259
@@ -136,21 +137,43 @@ def obter(tarefa_id):
         return _tarefa(_buscar(banco, tarefa_id))
 
 
+def _validar_dono(dono_pid, dono_token):
+    if isinstance(dono_pid, bool) or not isinstance(dono_pid, int) or dono_pid <= 0:
+        raise ValueError("dono_pid deve ser um inteiro positivo.")
+    if not isinstance(dono_token, str) or not dono_token:
+        raise ValueError("dono_token deve ser um texto não vazio.")
+
+
 def atualizar(tarefa_id, **campos):
     valores = _normalizar(campos, CAMPOS_EDITAVEIS)
     with _banco() as banco:
-        _buscar(banco, tarefa_id)
+        banco.execute("BEGIN IMMEDIATE")
+        linha = _buscar(banco, tarefa_id)
         if valores:
+            estado = valores.get("estado", linha["estado"])
+            if estado in ATIVOS:
+                if {"estado", "dono_pid", "dono_token"} & set(valores):
+                    _validar_dono(valores.get("dono_pid", linha["dono_pid"]),
+                                  valores.get("dono_token", linha["dono_token"]))
+                    if banco.execute("SELECT 1 FROM tarefas_fila WHERE projeto = ? AND id != ? AND estado IN (?, ?)",
+                                     (linha["projeto"], tarefa_id, *ATIVOS)).fetchone():
+                        raise erros.Conflito("O projeto já tem uma tarefa reservada ou em execução.")
+            elif "estado" in valores:
+                valores.setdefault("dono_pid", None)
+                valores.setdefault("dono_token", None)
             _gravar(banco, tarefa_id, valores)
         return _tarefa(_buscar(banco, tarefa_id))
 
 
-def liberar(tarefa_id, estado="pronta", motivo=""):
+def liberar(tarefa_id, estado="pronta", motivo="", dono_token=None):
     _validar_estado(estado)
     if estado in ATIVOS:
         raise ValueError("Liberar exige um estado sem dono.")
     with _banco() as banco:
-        _buscar(banco, tarefa_id)
+        banco.execute("BEGIN IMMEDIATE")
+        linha = _buscar(banco, tarefa_id)
+        if dono_token is not None and linha["dono_token"] != dono_token:
+            raise erros.Conflito("Reserva pertence a outro dono.")
         _gravar(banco, tarefa_id, {"estado": estado, "motivo": _sanitizar(motivo),
                                    "dono_pid": None, "dono_token": None})
         return _tarefa(_buscar(banco, tarefa_id))
@@ -178,24 +201,33 @@ def reconciliar(projeto=None, processo_ativo=None):
         return [_tarefa(_buscar(banco, tarefa_id)) for tarefa_id in ids]
 
 
+def _escolher(banco, projeto, tarefa_id):
+    if banco.execute("SELECT 1 FROM tarefas_fila WHERE projeto = ? AND estado IN (?, ?)",
+                     (projeto, *ATIVOS)).fetchone():
+        raise erros.Conflito("O projeto já tem uma tarefa reservada ou em execução.")
+    if tarefa_id is None:
+        return banco.execute("""SELECT * FROM tarefas_fila WHERE projeto = ? AND estado = 'pronta'
+            ORDER BY criada_em, rowid LIMIT 1""", (projeto,)).fetchone()
+    linha = _buscar(banco, tarefa_id)
+    if linha["projeto"] != projeto:
+        raise erros.NaoEncontrado("Tarefa não encontrada.")
+    if linha["estado"] != "pronta":
+        raise erros.Conflito("A tarefa não está pronta.")
+    return linha
+
+
 def reservar(projeto, dono_pid, dono_token, tarefa_id=None, processo_ativo=None):
+    _validar_dono(dono_pid, dono_token)
     with _banco() as banco:
         banco.execute("BEGIN IMMEDIATE")
         _reconciliar(banco, projeto, processo_ativo or pid_vivo)
-        if banco.execute("SELECT 1 FROM tarefas_fila WHERE projeto = ? AND estado IN (?, ?)",
-                         (projeto, *ATIVOS)).fetchone():
-            raise erros.Conflito("O projeto já tem uma tarefa reservada ou em execução.")
-        if tarefa_id is None:
-            linha = banco.execute("""SELECT * FROM tarefas_fila WHERE projeto = ? AND estado = 'pronta'
-                ORDER BY criada_em, rowid LIMIT 1""", (projeto,)).fetchone()
-            if linha is None:
-                return None
-        else:
-            linha = _buscar(banco, tarefa_id)
-            if linha["projeto"] != projeto:
-                raise erros.NaoEncontrado("Tarefa não encontrada.")
-            if linha["estado"] != "pronta":
-                raise erros.Conflito("A tarefa não está pronta.")
+        try:
+            linha = _escolher(banco, projeto, tarefa_id)
+        except ValueError:
+            banco.commit()
+            raise
+        if linha is None:
+            return None
         _gravar(banco, linha["id"], {"estado": "reservada", "dono_pid": dono_pid, "dono_token": dono_token,
                                      "tentativas": linha["tentativas"] + 1})
         return _tarefa(_buscar(banco, linha["id"]))
