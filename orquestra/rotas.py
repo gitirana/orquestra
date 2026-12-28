@@ -9,6 +9,45 @@ from pathlib import Path
 from .motor import Projeto
 
 ARGUMENTO_SEGURO = re.compile(r'^[^&|<>^%"\r\n]*$')
+EXECUTORES_AUXILIARES = {
+    "",
+    "script",
+    "gate",
+    "confirmar",
+    "manual",
+    "local",
+    "motor",
+}
+TERMINAIS = {
+    "ptyxis",
+    "gnome-terminal",
+    "konsole",
+    "kitty",
+    "alacritty",
+    "foot",
+    "wezterm",
+    "xfce4-terminal",
+    "xterm",
+    "wt",
+    "cmd",
+}
+LIMITE_ARQUIVO_LOCAL = 131072
+LIMITE_TEXTO_LOCAL = 400
+LIMITE_LISTA_LOCAL = 200
+CAMPOS_TEXTO_ADAPTADOR = (
+    "entrega",
+    "versao",
+    "etapa",
+    "proximo",
+    "ultimo",
+    "cliente",
+    "troca",
+    "revisao",
+    "sessao",
+    "objeto",
+)
+CAMPOS_LISTA_ADAPTADOR = ("pendencias", "rejeitadas", "padroes", "regras")
+CAMPOS_INT_ADAPTADOR = ("contagem", "hooks_configurados")
 
 
 def _raiz(projeto):
@@ -63,11 +102,42 @@ def _descrever(nome, valor):
     return _resumir(nome, partes, interativo)
 
 
+def _desembrulhar_comando(partes):
+    if not partes:
+        return None, []
+    primeiro = partes[0]
+    eh_terminal = isinstance(primeiro, str) and (
+        Path(primeiro).name.lower() in TERMINAIS
+    )
+    if eh_terminal and "--" in partes[1:]:
+        separador = partes.index("--", 1)
+        if separador + 1 < len(partes):
+            return primeiro, list(partes[separador + 1:])
+    return None, list(partes)
+
+
+def _extrair_modelo(comando_cli):
+    for bandeira in ("--model", "-m"):
+        if bandeira in comando_cli:
+            indice = comando_cli.index(bandeira) + 1
+            if indice < len(comando_cli):
+                valor = comando_cli[indice]
+                if isinstance(valor, str) and valor.strip():
+                    return valor
+    return None
+
+
 def _resumir(nome, partes, interativo):
-    modelo = None
-    if "--model" in partes and partes.index("--model") + 1 < len(partes):
-        modelo = partes[partes.index("--model") + 1]
-    return {"nome": nome, "cli": partes[0] if partes else None, "modelo": modelo, "interativo": bool(interativo)}
+    terminal, comando_cli = _desembrulhar_comando(partes)
+    resumo = {
+        "nome": nome,
+        "cli": comando_cli[0] if comando_cli else None,
+        "modelo": _extrair_modelo(comando_cli),
+        "interativo": bool(interativo),
+    }
+    if terminal is not None:
+        resumo["terminal"] = terminal
+    return resumo
 
 
 def _abre_terminal(rotas, nome, interativos, visitados=frozenset()):
@@ -107,6 +177,177 @@ def _seguinte(rotas, nome, acao):
     return [n for n in declaradas if isinstance(n, str) and n != nome and n in rotas["acoes"]]
 
 
+def _caminho_seguro(raiz, relativo):
+    if not isinstance(relativo, str) or not relativo.strip() or "\x00" in relativo:
+        return None
+    caminho = Path(relativo)
+    if caminho.is_absolute() or ".." in caminho.parts:
+        return None
+    atual = raiz
+    for parte in caminho.parts:
+        atual = atual / parte
+        if atual.is_symlink() and not atual.resolve().is_relative_to(raiz):
+            return None
+    alvo = (raiz / caminho).resolve()
+    if not alvo.is_relative_to(raiz):
+        return None
+    return alvo
+
+
+def ler_json_local(projeto, relativo, limite=LIMITE_ARQUIVO_LOCAL):
+    try:
+        raiz = _raiz(projeto).resolve()
+        alvo = _caminho_seguro(raiz, relativo)
+        if alvo is None or not alvo.is_file() or alvo.stat().st_size > limite:
+            return None
+        dados = json.loads(alvo.read_text(encoding="utf-8"))
+        return dados if isinstance(dados, dict) else None
+    except (OSError, ValueError, RuntimeError, RecursionError):
+        return None
+
+
+def _texto_limpo(valor, limite=LIMITE_TEXTO_LOCAL):
+    return valor[:limite] if isinstance(valor, str) else ""
+
+
+def _lista_textos(valor):
+    if not isinstance(valor, list) or not all(isinstance(v, str) for v in valor):
+        return None
+    return [v[:LIMITE_TEXTO_LOCAL] for v in valor[:LIMITE_LISTA_LOCAL]]
+
+
+def _caminho_controle(rotas):
+    adaptador = rotas.get("adaptador") if isinstance(rotas, dict) else None
+    caminho = adaptador.get("controle") if isinstance(adaptador, dict) else None
+    return caminho.strip() if isinstance(caminho, str) else None
+
+
+def controle_local(projeto, rotas=None):
+    dados = ler_json_local(projeto, _caminho_controle(rotas))
+    if not dados:
+        return {}
+    if not all(isinstance(dados.get(k), str) for k in ("sessao", "proximo")):
+        return {}
+    padroes = _lista_textos(dados.get("padroes"))
+    regras = _lista_textos(dados.get("regras"))
+    if padroes is None or regras is None:
+        return {}
+    resultado = {
+        "sessao": _texto_limpo(dados["sessao"]),
+        "proximo": _texto_limpo(dados["proximo"]),
+        "padroes": padroes,
+        "regras": regras,
+        "origem": "informativo",
+    }
+    if isinstance(dados.get("revisao"), str):
+        resultado["revisao"] = _texto_limpo(dados["revisao"], 128)
+    return resultado
+
+
+def _ultimos_por_acao(historico):
+    ultimo_geral = {}
+    ultimo_ia = {}
+    for evento in historico:
+        acao = evento.get("acao")
+        if not acao:
+            continue
+        ultimo_geral[acao] = evento
+        executor = str(evento.get("executor") or "").strip()
+        if executor not in EXECUTORES_AUXILIARES:
+            ultimo_ia[acao] = evento
+    resultado = {}
+    for acao, evento in ultimo_geral.items():
+        executor = str(evento.get("executor") or "").strip()
+        ia = ultimo_ia.get(acao)
+        if executor in EXECUTORES_AUXILIARES and ia is not None:
+            if evento.get("status") == "ok":
+                resultado[acao] = {**ia, "ultimo_script": evento}
+            else:
+                resultado[acao] = {
+                    **evento,
+                    "autor_ia": ia.get("executor"),
+                    "evento_ia": ia,
+                }
+        else:
+            resultado[acao] = evento
+    return resultado
+
+
+def _sanitizar_historico_adaptador(itens):
+    if not isinstance(itens, list):
+        return []
+    saida = []
+    campos = ("acao", "id", "quando", "agente", "executor", "status", "modelo")
+    for item in itens[-LIMITE_LISTA_LOCAL:]:
+        if not isinstance(item, dict):
+            continue
+        limpo = {
+            c: _texto_limpo(item[c], 120)
+            for c in campos
+            if isinstance(item.get(c), str)
+        }
+        if limpo:
+            saida.append(limpo)
+    return saida
+
+
+def _sanitizar_decisao_adaptador(valor):
+    if not isinstance(valor, dict):
+        return None
+    campos = ("estado", "decisao", "autor", "versao", "motivo", "escopo")
+    limpo = {
+        c: _texto_limpo(valor[c])
+        for c in campos
+        if isinstance(valor.get(c), str)
+    }
+    return limpo or None
+
+
+def _copiar_campos_adaptador(dados):
+    resultado = {"origem": "adaptador"}
+    for chave in CAMPOS_TEXTO_ADAPTADOR:
+        if isinstance(dados.get(chave), str):
+            resultado[chave] = _texto_limpo(dados[chave])
+    for chave in CAMPOS_LISTA_ADAPTADOR:
+        lista = _lista_textos(dados.get(chave))
+        if lista is not None:
+            resultado[chave] = lista
+    for chave in CAMPOS_INT_ADAPTADOR:
+        valor = dados.get(chave)
+        if type(valor) is int and valor >= 0:
+            resultado[chave] = valor
+    return resultado
+
+
+def _copiar_extras_adaptador(dados, resultado):
+    if isinstance(dados.get("terminal_aberto"), bool):
+        resultado["terminal_aberto"] = dados["terminal_aberto"]
+    if isinstance(dados.get("delegacao"), str):
+        resultado["delegacao"] = _texto_limpo(dados["delegacao"], 80)
+    if "recibos" in dados:
+        recibos = dados["recibos"]
+        if recibos is None or isinstance(recibos, list) or type(recibos) is int:
+            resultado["recibos"] = recibos
+    decisao = _sanitizar_decisao_adaptador(dados.get("decisao"))
+    if decisao:
+        resultado["decisao"] = decisao
+    if "historico" in dados:
+        resultado["historico"] = _sanitizar_historico_adaptador(dados["historico"])
+
+
+def leitura_adaptador(projeto, rotas=None):
+    rotas = rotas if rotas is not None else ler(projeto)
+    config = rotas.get("adaptador") if isinstance(rotas, dict) else None
+    if not isinstance(config, dict):
+        return None
+    dados = ler_json_local(projeto, config.get("estado"))
+    if not dados:
+        return None
+    resultado = _copiar_campos_adaptador(dados)
+    _copiar_extras_adaptador(dados, resultado)
+    return resultado
+
+
 def fases(projeto):
     rotas = ler(projeto)
     if rotas is None:
@@ -114,7 +355,7 @@ def fases(projeto):
     disponiveis = executores(projeto)
     interativos = {e["nome"] for e in disponiveis if e["interativo"]}
     historico = eventos(projeto)
-    ultima = {e.get("acao"): e for e in historico}
+    ultima = _ultimos_por_acao(historico)
     lista = []
     for nome, acao in rotas["acoes"].items():
         lista.append({
@@ -133,7 +374,10 @@ def fases(projeto):
         })
     contagem = Counter((str(e.get("executor")), str(e.get("status"))) for e in historico)
     uso = [{"executor": ex, "status": st, "total": n} for (ex, st), n in sorted(contagem.items())]
-    return {"existe": True, "fases": lista, "executores": disponiveis, "uso": uso}
+    resultado = {"existe": True, "fases": lista, "executores": disponiveis, "uso": uso}
+    if rotas.get("controle_local") is True:
+        resultado["controle"] = controle_local(projeto, rotas)
+    return resultado
 
 
 def definir_executores(projeto, acao, indice, nomes):

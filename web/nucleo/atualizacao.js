@@ -12,6 +12,7 @@ const FONTES = [
   { chave: "github", caminho: (id) => `/api/projetos/${id}/github`, ativa: () => estado.github },
   { chave: "cerebro", caminho: (id) => `/api/projetos/${id}/cerebro`, ativa: () => estado.cerebro },
   { chave: "fluxo", caminho: (id) => `/api/projetos/${id}/fluxo`, ativa: () => estado.fluxo },
+  { chave: "orientacao", caminho: (id) => `/api/projetos/${id}/orientacao?alvo=${encodeURIComponent(estado.alvoFluxo)}`, ativa: () => Boolean(estado.fluxo?.existe || estado.orientacao) },
   { chave: "resumos", caminho: (id) => `/api/projetos/${id}/resumos`, ativa: () => estado.resumos },
   { chave: "orcamento", caminho: (id) => `/api/projetos/${id}/orcamento`, ativa: () => estado.aba === "uso" },
   { chave: "uso", caminho: (id) => `/api/uso?projeto=${id}`, ativa: () => estado.uso },
@@ -83,8 +84,19 @@ export async function atualizarEmSegundoPlano() {
     const sessao = estado.sessao;
     const resultados = await buscar(id);
     if (id !== estado.atual || sessao !== estado.sessao) return;
-    if (aplicar(resultados)) renderPendente = true;
-    marcarAtualizacao();
+    if (!resultados.length) {
+      if (!estado.desconectado) {
+        estado.desconectado = true;
+        renderPendente = true;
+      }
+    } else {
+      if (estado.desconectado) {
+        estado.desconectado = false;
+        renderPendente = true;
+      }
+      if (aplicar(resultados)) renderPendente = true;
+      marcarAtualizacao();
+    }
     if (renderPendente && !emEdicao()) {
       renderPendente = false;
       renderLateral();

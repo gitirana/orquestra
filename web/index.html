@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR" data-tema="grafite">
+<html lang="pt-BR" data-tema="obsidian">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,15 +12,19 @@
 </head>
 <body>
   <aside id="lateral">
-    <div class="marca">
-      <svg width="28" height="28" viewBox="0 0 32 32" fill="none" stroke-width="4" stroke-linecap="round" aria-hidden="true"><rect width="32" height="32" rx="7" class="marca-fundo"/><path d="M7 10h9M15 16h10M7 22h6" class="marca-notas"/><path d="M19 22h6" class="marca-destaque"/></svg>
-      <span>Orquestra</span>
+    <div class="topo-marca">
+      <div class="marca">
+        <svg width="26" height="26" viewBox="0 0 32 32" fill="none" stroke-width="4" stroke-linecap="round" aria-hidden="true"><rect width="32" height="32" rx="7" class="marca-fundo"/><path d="M7 10h9M15 16h10M7 22h6" class="marca-notas"/><path d="M19 22h6" class="marca-destaque"/></svg>
+        <span>Orquestra</span>
+      </div>
+      <button type="button" class="so-icone" id="btn-recolher" data-acao="alternar-lateral" aria-label="Recolher barra lateral" title="Recolher barra lateral ([)">«</button>
     </div>
     <div id="seletor-projeto"></div>
     <nav id="menu-abas" aria-label="Seções"></nav>
     <div id="rodape-lateral"></div>
   </aside>
   <main id="principal"></main>
+  <aside id="painel-agentes" aria-label="Painel de agentes" hidden></aside>
   <dialog id="dialogo"><form id="formulario" method="dialog"></form></dialog>
   <div id="aviso" role="status" hidden></div>
 </body>
