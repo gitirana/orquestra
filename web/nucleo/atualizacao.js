@@ -84,8 +84,19 @@ export async function atualizarEmSegundoPlano() {
     const sessao = estado.sessao;
     const resultados = await buscar(id);
     if (id !== estado.atual || sessao !== estado.sessao) return;
-    if (aplicar(resultados)) renderPendente = true;
-    marcarAtualizacao();
+    if (!resultados.length) {
+      if (!estado.desconectado) {
+        estado.desconectado = true;
+        renderPendente = true;
+      }
+    } else {
+      if (estado.desconectado) {
+        estado.desconectado = false;
+        renderPendente = true;
+      }
+      if (aplicar(resultados)) renderPendente = true;
+      marcarAtualizacao();
+    }
     if (renderPendente && !emEdicao()) {
       renderPendente = false;
       renderLateral();

@@ -127,7 +127,16 @@ const alturaDoNo = (nome) => $(`[data-no="${CSS.escape(nome)}"]`)?.offsetHeight 
 
 function htmlFio(classe, g, desvio, extra = "") {
   const d = caminho(g.sx, g.sy, g.tx - 7, g.ty, g.fundo, desvio);
-  return `<g class="fio ${classe}">${extra ? `<path class="fio-alvo" d="${d}" ${extra}/>` : ""}<path class="fio-traco" d="${d}"/><path class="fio-ponta" d="M${g.tx - 9} ${g.ty - 5}l8 5l-8 5z"/></g>`;
+  const pulso = classe.includes("ativo") ? `<circle r="4" class="fio-pulso"><animateMotion dur="1.4s" repeatCount="indefinite" path="${d}"/></circle>` : "";
+  return `<g class="fio ${classe}">${extra ? `<path class="fio-alvo" d="${d}" ${extra}/>` : ""}<path class="fio-traco" d="${d}"/>${pulso}<path class="fio-ponta" d="M${g.tx - 9} ${g.ty - 5}l8 5l-8 5z"/></g>`;
+}
+
+function classeEstadoFio(de, para) {
+  const sDe = situacaoDaFase(faseDoFluxo(de) || { nome: de })?.grupo;
+  const sPara = situacaoDaFase(faseDoFluxo(para) || { nome: para })?.grupo;
+  if (sDe === "curso" || sPara === "curso") return "ativo";
+  if (sDe === "atencao" || sPara === "atencao") return "espera";
+  return "";
 }
 
 function desenharFios() {
@@ -139,11 +148,12 @@ function desenharFios() {
   };
   const fios = ligacoesDoFluxo().map((l) => {
     const aberta = ligacaoAberta?.de === l.de && ligacaoAberta.para === l.para;
+    const estadoFio = classeEstadoFio(l.de, l.para);
     const texto = `${nomeDaAcao(l.de)} liga em ${nomeDaAcao(l.para)}, ${l.exige ? "obrigatória" : "sugestão"}. Enter edita.`;
-    return htmlFio(`${l.exige ? "exige" : "sugere"} ${aberta ? "aberta" : ""}`, geometria(l.de, l.para), desvio(l.para),
+    return htmlFio(`${l.exige ? "exige" : "sugere"} ${estadoFio} ${aberta ? "aberta" : ""}`, geometria(l.de, l.para), desvio(l.para),
       `data-acao="abrir-ligacao" data-de="${esc(l.de)}" data-para="${esc(l.para)}" data-foco="fio-${esc(l.de)}-${esc(l.para)}" tabindex="0" role="button" aria-label="${esc(texto)}"`);
   });
-  const chamadas = chamadasDoFluxo().map((c) => htmlFio("chama", geometria(c.de, c.para, c.linha), desvio(c.para)));
+  const chamadas = chamadasDoFluxo().map((c) => htmlFio(`chama ${classeEstadoFio(c.de, c.para)}`, geometria(c.de, c.para, c.linha), desvio(c.para)));
   trocar($("#mapa-fios"), chamadas.join("") + fios.join(""));
 }
 

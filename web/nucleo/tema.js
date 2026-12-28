@@ -1,7 +1,8 @@
 const CHAVE = "orquestra.aparencia";
-const PADRAO = "grafite";
+const PADRAO = "obsidian";
 export const TEMAS = [
-  { id: "grafite", nome: "Grafite", resumo: "Padrão, só o laranja chama" },
+  { id: "obsidian", nome: "Obsidian Studio", resumo: "Padrão dev, base silenciosa" },
+  { id: "grafite", nome: "Grafite", resumo: "Escuro chapado, só o laranja chama" },
   { id: "sistema", nome: "Do sistema", resumo: "Petróleo claro ou escuro" },
   { id: "claro", nome: "Petróleo claro", resumo: "Para ambiente iluminado" },
   { id: "escuro", nome: "Petróleo escuro", resumo: "O escuro original" },
