@@ -11,6 +11,16 @@ SCRIPT_WINDOWS = RECURSOS / "seletor_windows.ps1"
 CODIGO_WINDOWS = RECURSOS / "SeletorDePasta.cs"
 SCRIPT_TK = RECURSOS / "seletor_tk.py"
 TEMPO_MAXIMO = 900
+TITULO = "Escolha a pasta do projeto"
+SELETORES_LINUX = ("zenity", "kdialog")
+MARCAS_DE_FALHA = (
+    "cannot open display",
+    "could not open display",
+    "sem display",
+    "failed to open display",
+    "could not connect to display",
+    "no qt platform plugin could be initialized",
+)
 
 
 def _comando(inicial):
@@ -20,6 +30,12 @@ def _comando(inicial):
         ambiente = dict(os.environ, ORQUESTRA_INICIAL=inicial,
                         ORQUESTRA_SELETOR_CS=CODIGO_WINDOWS.read_text(encoding="utf-8"))
         return ["powershell", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-EncodedCommand", codificado], ambiente
+    if sys.platform.startswith("linux"):
+        if processos.existe("zenity"):
+            return ["zenity", "--file-selection", "--directory", f"--title={TITULO}",
+                    f"--filename={inicial.rstrip('/') + '/'}"], None
+        if processos.existe("kdialog"):
+            return ["kdialog", "--getexistingdirectory", inicial, "--title", TITULO], None
     return [sys.executable, str(SCRIPT_TK), inicial], None
 
 
@@ -30,6 +46,11 @@ def _pasta_inicial(inicial):
     return str(existentes[-1].parent) if existentes else str(Path.home())
 
 
+def _falha_de_abertura(stderr):
+    texto = (stderr or "").lower()
+    return any(marca in texto for marca in MARCAS_DE_FALHA)
+
+
 def escolher(inicial=""):
     comando, ambiente = _comando(_pasta_inicial(inicial))
     try:
@@ -37,6 +58,8 @@ def escolher(inicial=""):
                                    errors="replace", timeout=TEMPO_MAXIMO, creationflags=processos.SEM_JANELA,
                                    env=ambiente)
     except subprocess.TimeoutExpired:
+        return {"caminho": ""}
+    if comando[0] in SELETORES_LINUX and resultado.returncode == 1 and not _falha_de_abertura(resultado.stderr):
         return {"caminho": ""}
     if resultado.returncode != 0:
         detalhe = (resultado.stderr or "").strip().splitlines()[-1:] or [""]
