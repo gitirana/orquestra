@@ -75,8 +75,14 @@ function ultimaExecucao(ultima) {
   return `${esc(vozDe(String(ultima.executor)).nome)}, ${STATUS_DO_MOTOR[ultima.status] || esc(ultima.status)}${instante ? `, ${tempoRelativo(instante)}` : ""}`;
 }
 
+function podeAgirPelasRegras(progresso) {
+  return progresso && (progresso.pode_aprovar || ((progresso.status === "pendente" || progresso.status === "bloqueada") && progresso.pode_concluir));
+}
+
 function botoesRodar(fase) {
   const progresso = estado.progresso[fase.nome];
+  const semAlvo = fase.argumentos.length > 0 && !estado.alvoFluxo;
+  const temPrimarioRegras = !semAlvo && podeAgirPelasRegras(progresso);
   const argumentos = fase.argumentos
     .map((a, i) => `<label>${esc(a)}<input data-argumento="${esc(fase.nome)}" value="${i === 0 && ARGUMENTO_DE_ALVO.test(a) ? esc(estado.alvoFluxo) : ""}"></label>`)
     .join("");
@@ -85,7 +91,7 @@ function botoesRodar(fase) {
     <h3>Rodar</h3>
     ${argumentos ? `<div class="argumentos">${argumentos}</div>` : ""}${pendentes}
     <div class="botoes acoes">
-      <button class="primario" data-acao="rodar-acao" data-fase="${esc(fase.nome)}">${fase.terminal ? "Abrir no terminal" : "Rodar agora"}</button>
+      <button class="${temPrimarioRegras ? "" : "primario"}" data-acao="rodar-acao" data-fase="${esc(fase.nome)}">${fase.terminal ? "Abrir no terminal" : "Rodar agora"}</button>
       <button data-acao="rodar-acao" data-fase="${esc(fase.nome)}" data-simular="1">Simular sem gastar cota</button>
     </div>`;
 }
