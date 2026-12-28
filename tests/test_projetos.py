@@ -156,6 +156,12 @@ class TesteSeletorDePasta(unittest.TestCase):
                 mock.patch.object(seletor_pasta.subprocess, "run", return_value=cancelado):
             self.assertEqual(seletor_pasta.escolher("/"), {"caminho": ""})
 
+    def test_cancelamento_no_zenity_com_aviso_de_arquivo_nao_e_erro(self):
+        cancelado = mock.Mock(returncode=1, stdout="", stderr="Failed to open file /tmp/x\n")
+        with mock.patch.object(seletor_pasta, "_comando", return_value=(["zenity"], None)), \
+                mock.patch.object(seletor_pasta.subprocess, "run", return_value=cancelado):
+            self.assertEqual(seletor_pasta.escolher("/"), {"caminho": ""})
+
     def test_cancelamento_no_kdialog_com_aviso_benigno_nao_e_erro(self):
         aviso = "qt.qpa.wayland: Wayland does not support QWindow::requestActivate()\n"
         cancelado = mock.Mock(returncode=1, stdout="", stderr=aviso)

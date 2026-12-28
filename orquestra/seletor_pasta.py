@@ -17,7 +17,7 @@ MARCAS_DE_FALHA = (
     "cannot open display",
     "could not open display",
     "sem display",
-    "failed to open",
+    "failed to open display",
     "could not connect to display",
     "no qt platform plugin could be initialized",
 )
