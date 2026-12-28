@@ -9,6 +9,9 @@ from pathlib import Path
 from .motor import Projeto
 
 ARGUMENTO_SEGURO = re.compile(r'^[^&|<>^%"\r\n]*$')
+LIMITE_ARQUIVO_LOCAL = 131072
+LIMITE_TEXTO_LOCAL = 400
+LIMITE_LISTA_LOCAL = 200
 
 
 def _raiz(projeto):
@@ -107,6 +110,73 @@ def _seguinte(rotas, nome, acao):
     return [n for n in declaradas if isinstance(n, str) and n != nome and n in rotas["acoes"]]
 
 
+def _caminho_seguro(raiz, relativo):
+    if not isinstance(relativo, str) or not relativo.strip() or "\x00" in relativo:
+        return None
+    caminho = Path(relativo)
+    if caminho.is_absolute() or ".." in caminho.parts:
+        return None
+    atual = raiz
+    for parte in caminho.parts:
+        atual = atual / parte
+        if atual.is_symlink() and not atual.resolve().is_relative_to(raiz):
+            return None
+    alvo = (raiz / caminho).resolve()
+    if not alvo.is_relative_to(raiz):
+        return None
+    return alvo
+
+
+def ler_json_local(projeto, relativo, limite=LIMITE_ARQUIVO_LOCAL):
+    try:
+        raiz = _raiz(projeto).resolve()
+        alvo = _caminho_seguro(raiz, relativo)
+        if alvo is None or not alvo.is_file() or alvo.stat().st_size > limite:
+            return None
+        dados = json.loads(alvo.read_text(encoding="utf-8"))
+        return dados if isinstance(dados, dict) else None
+    except (OSError, ValueError, RuntimeError, RecursionError):
+        return None
+
+
+def _texto_limpo(valor, limite=LIMITE_TEXTO_LOCAL):
+    return valor[:limite] if isinstance(valor, str) else ""
+
+
+def _lista_textos(valor):
+    if not isinstance(valor, list) or not all(isinstance(v, str) for v in valor):
+        return None
+    return [v[:LIMITE_TEXTO_LOCAL] for v in valor[:LIMITE_LISTA_LOCAL]]
+
+
+def _caminho_controle(rotas):
+    adaptador = rotas.get("adaptador") if isinstance(rotas, dict) else None
+    caminho = adaptador.get("controle") if isinstance(adaptador, dict) else None
+    return caminho.strip() if isinstance(caminho, str) else None
+
+
+def controle_local(projeto, rotas=None):
+    dados = ler_json_local(projeto, _caminho_controle(rotas))
+    if not dados:
+        return {}
+    if not all(isinstance(dados.get(k), str) for k in ("sessao", "proximo")):
+        return {}
+    padroes = _lista_textos(dados.get("padroes"))
+    regras = _lista_textos(dados.get("regras"))
+    if padroes is None or regras is None:
+        return {}
+    resultado = {
+        "sessao": _texto_limpo(dados["sessao"]),
+        "proximo": _texto_limpo(dados["proximo"]),
+        "padroes": padroes,
+        "regras": regras,
+        "origem": "informativo",
+    }
+    if isinstance(dados.get("revisao"), str):
+        resultado["revisao"] = _texto_limpo(dados["revisao"], 128)
+    return resultado
+
+
 def fases(projeto):
     rotas = ler(projeto)
     if rotas is None:
@@ -133,7 +203,10 @@ def fases(projeto):
         })
     contagem = Counter((str(e.get("executor")), str(e.get("status"))) for e in historico)
     uso = [{"executor": ex, "status": st, "total": n} for (ex, st), n in sorted(contagem.items())]
-    return {"existe": True, "fases": lista, "executores": disponiveis, "uso": uso}
+    resultado = {"existe": True, "fases": lista, "executores": disponiveis, "uso": uso}
+    if rotas.get("controle_local") is True:
+        resultado["controle"] = controle_local(projeto, rotas)
+    return resultado
 
 
 def definir_executores(projeto, acao, indice, nomes):
